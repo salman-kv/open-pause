@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
@@ -122,6 +124,71 @@ class _NavCard extends StatelessWidget {
       );
 }
 
+/// Pause style ids (must match PauseStyles in Storage.kt) and their chip labels.
+const pauseStyles = <(String, String)>[
+  ('breathing', 'Breathing'),
+  ('box', 'Box breathing'),
+  ('quiet', 'Quiet countdown'),
+  ('intent', 'Ask my intent'),
+  ('timecheck', 'Time check'),
+  ('hold', 'Hold to continue'),
+  ('quote', 'Quote'),
+  ('alternative', 'My alternative'),
+];
+
+const pauseStyleHelp = <String, String>{
+  'breathing': 'A slow breathing circle while the countdown runs.',
+  'box': 'Breathe in, hold, out, hold: four seconds each.',
+  'quiet': 'Just a number counting down.',
+  'intent': 'Pick why you are opening the app before you can continue.',
+  'timecheck': 'Shows how often and how long you used the app today.',
+  'hold': 'Press and hold a circle for 3 seconds. No waiting.',
+  'quote': 'A short thought, different each time.',
+  'alternative': 'Shows your own "do this instead" line.',
+};
+
+class _AlternativeField extends StatefulWidget {
+  const _AlternativeField({required this.initial, required this.onChanged});
+  final String initial;
+  final Future<void> Function(String) onChanged;
+
+  @override
+  State<_AlternativeField> createState() => _AlternativeFieldState();
+}
+
+class _AlternativeFieldState extends State<_AlternativeField> {
+  late final TextEditingController _text = TextEditingController(text: widget.initial);
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _changed(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () => widget.onChanged(v));
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: TextField(
+          key: const Key('alternativeField'),
+          controller: _text,
+          maxLength: 140,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'What should I do instead?',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: _changed,
+        ),
+      );
+}
+
 class _PauseSettings extends StatelessWidget {
   const _PauseSettings({required this.controller});
   final AppController controller;
@@ -139,11 +206,7 @@ class _PauseSettings extends StatelessWidget {
             Text('Pause style', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
-              for (final s in const [
-                ('breathing', 'Breathing'),
-                ('quiet', 'Quiet countdown'),
-                ('intent', 'Ask my intent'),
-              ])
+              for (final s in pauseStyles)
                 ChoiceChip(
                   key: Key('style_${s.$1}'),
                   label: Text(s.$2),
@@ -151,6 +214,16 @@ class _PauseSettings extends StatelessWidget {
                   onSelected: (_) => controller.setPauseStyle(s.$1),
                 ),
             ]),
+            const SizedBox(height: 4),
+            Text(
+              pauseStyleHelp[cfg.pauseStyle] ?? '',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (cfg.pauseStyle == 'alternative')
+              _AlternativeField(
+                initial: cfg.alternativeText,
+                onChanged: controller.setAlternativeText,
+              ),
             const SizedBox(height: 16),
             Text('Pause length', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),

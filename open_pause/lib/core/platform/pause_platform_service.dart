@@ -41,6 +41,7 @@ class PauseConfig {
     required this.graceSeconds,
     required this.protectionEnabled,
     this.pauseStyle = 'breathing',
+    this.alternativeText = '',
   });
 
   final Set<String> monitored;
@@ -48,8 +49,11 @@ class PauseConfig {
   final int graceSeconds;
   final bool protectionEnabled;
 
-  /// 'breathing', 'quiet' or 'intent'.
+  /// One of [PauseStyle] ids: breathing, quiet, intent, box, timecheck, hold, quote, alternative.
   final String pauseStyle;
+
+  /// The user's own "do this instead" line, shown by the 'alternative' style.
+  final String alternativeText;
 
   factory PauseConfig.fromMap(Map<dynamic, dynamic> m) => PauseConfig(
         monitored: ((m['monitored'] as List?) ?? const []).cast<String>().toSet(),
@@ -57,6 +61,7 @@ class PauseConfig {
         graceSeconds: (m['graceSeconds'] as int?) ?? 60,
         protectionEnabled: m['protectionEnabled'] == true,
         pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
+        alternativeText: (m['alternativeText'] as String?) ?? '',
       );
 }
 
@@ -83,8 +88,13 @@ abstract class PausePlatformService {
   Future<void> requestNotifications();
   Future<List<InstalledApp>> getInstalledApps();
   Future<PauseConfig> getConfig();
-  Future<PauseConfig> saveConfig(
-      {Set<String>? monitored, int? pauseSeconds, int? graceSeconds, String? pauseStyle});
+  Future<PauseConfig> saveConfig({
+    Set<String>? monitored,
+    int? pauseSeconds,
+    int? graceSeconds,
+    String? pauseStyle,
+    String? alternativeText,
+  });
   Future<void> startProtection();
   Future<void> stopProtection();
   Future<bool> isProtectionRunning();
@@ -129,13 +139,19 @@ class MethodChannelPauseService implements PausePlatformService {
       PauseConfig.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getConfig') ?? {});
 
   @override
-  Future<PauseConfig> saveConfig(
-      {Set<String>? monitored, int? pauseSeconds, int? graceSeconds, String? pauseStyle}) async {
+  Future<PauseConfig> saveConfig({
+    Set<String>? monitored,
+    int? pauseSeconds,
+    int? graceSeconds,
+    String? pauseStyle,
+    String? alternativeText,
+  }) async {
     final res = await _ch.invokeMapMethod<dynamic, dynamic>('saveConfig', {
       'monitored': ?monitored?.toList(),
       'pauseSeconds': ?pauseSeconds,
       'graceSeconds': ?graceSeconds,
       'pauseStyle': ?pauseStyle,
+      'alternativeText': ?alternativeText,
     });
     return PauseConfig.fromMap(res ?? {});
   }

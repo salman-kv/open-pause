@@ -71,6 +71,23 @@ Fix: the overlay still shows first (fast frame, fallback), then the same pause v
 
 Not tested: other banking apps, screen-off/lock-screen behaviour, Android versions below 14 (background-launch rules differ), Intent style on the phone.
 
+## Pause activities as modules (added in step 5)
+
+`OverlayController` now owns only the shell (title, countdown, Go back, Continue, overlay-to-activity hand-over). Each style is a `PauseModule` in `PauseModules.kt`: Breathing, Quiet, Intent (refactored, same behaviour), plus new Box breathing, Time check, Hold to continue, Quote and My alternative.
+
+| # | Check (Samsung SM-E066B, Android 17, AlfaPay UAT) | Result |
+|---|---|---|
+| 35 | All 8 styles appear in the full-screen pause (style logged per pause); no PauseActivity left behind after Back | Pass |
+| 36 | Box breathing, Time check, Hold, Quote, My alternative render correctly (screenshots checked) | Pass |
+| 37 | Hold: a 1.2 s press does not unlock; a 3.6 s press unlocks; Continue opens AlfaPay; `CONTINUED` logged | Pass |
+| 38 | Ask my intent still gates Continue; locked Continue ignored; chosen reason stored (`"reason":"Look something up"`) | Pass |
+| 39 | Time check count matches the event log (3 = earlier 1 + the two pauses of that test) and shows usage minutes | Pass |
+| 40 | Home screen lists the 8 styles with a one-line help text; "My alternative" shows a text field; 5 widget tests pass, analyze clean | Pass |
+
+Finding (not fixed): **cold-starting AlfaPay makes detection ~1 s late.** Warm launches: first frame about 300 ms after the OS resume event (detect ~100 ms). Cold launches after force-stop: ~1.0–1.4 s, with detect_ms ~900–1190 ms, so the app is visible for about a second before the pause covers it. A higher-priority poll thread made no difference (tried and reverted), so the delay is probably the OS publishing the usage event late while the heavy app starts. An Accessibility-based "fast mode" (already a planned optional extra) is the known way to remove it.
+
+Not tested: Quiet and Breathing on the phone after the refactor beyond rendering/logging; rotation, large fonts, TalkBack on the new screens; the Time check usage query cost (adds a usage-stats read before the pause draws, only for that style); emulator regression run.
+
 ## Latency (OS "app resumed" event → first overlay frame drawn)
 
 12 consecutive launches of Chrome, emulator, debug build, 250 ms poll interval:

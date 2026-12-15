@@ -19,13 +19,19 @@ class FakePlatform implements PausePlatformService {
   @override
   Future<PauseConfig> getConfig() async => cfg;
   @override
-  Future<PauseConfig> saveConfig(
-      {Set<String>? monitored, int? pauseSeconds, int? graceSeconds, String? pauseStyle}) async {
+  Future<PauseConfig> saveConfig({
+    Set<String>? monitored,
+    int? pauseSeconds,
+    int? graceSeconds,
+    String? pauseStyle,
+    String? alternativeText,
+  }) async {
     cfg = PauseConfig(
       monitored: monitored ?? cfg.monitored,
       pauseSeconds: pauseSeconds ?? cfg.pauseSeconds,
       graceSeconds: graceSeconds ?? cfg.graceSeconds,
       pauseStyle: pauseStyle ?? cfg.pauseStyle,
+      alternativeText: alternativeText ?? cfg.alternativeText,
       protectionEnabled: running,
     );
     return cfg;
@@ -85,10 +91,13 @@ void main() {
 
   testWidgets('changing pause length persists through the platform', (t) async {
     final fake = FakePlatform(granted: true);
+    // A tall screen: the settings card is now long enough to push these chips off a default one.
+    t.view.physicalSize = const Size(800, 2600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
     await t.pumpWidget(OpenPauseApp(controller: AppController(fake)));
     await t.pumpAndSettle();
 
-    await t.ensureVisible(find.byKey(const Key('pause_15')));
     await t.tap(find.byKey(const Key('pause_15')));
     await t.pumpAndSettle();
     expect(fake.cfg.pauseSeconds, 15);
@@ -103,5 +112,25 @@ void main() {
     await t.tap(find.byKey(const Key('style_intent')));
     await t.pumpAndSettle();
     expect(fake.cfg.pauseStyle, 'intent');
+  });
+
+  testWidgets('every pause style can be chosen and "alternative" saves the user text', (t) async {
+    final fake = FakePlatform(granted: true);
+    await t.pumpWidget(OpenPauseApp(controller: AppController(fake)));
+    await t.pumpAndSettle();
+
+    for (final id in ['box', 'timecheck', 'hold', 'quote']) {
+      await t.ensureVisible(find.byKey(Key('style_$id')));
+      await t.tap(find.byKey(Key('style_$id')));
+      await t.pumpAndSettle();
+      expect(fake.cfg.pauseStyle, id);
+    }
+
+    await t.ensureVisible(find.byKey(const Key('style_alternative')));
+    await t.tap(find.byKey(const Key('style_alternative')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('alternativeField')), 'Call mum');
+    await t.pump(const Duration(seconds: 1));
+    expect(fake.cfg.alternativeText, 'Call mum');
   });
 }

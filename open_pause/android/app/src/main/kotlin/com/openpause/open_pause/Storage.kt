@@ -15,7 +15,13 @@ class ConfigStore(context: Context) {
         get() = (prefs.getStringSet("monitored", emptySet()) ?: emptySet()) - NotPausable.packages
         set(value) = prefs.edit().putStringSet("monitored", HashSet(value - NotPausable.packages)).apply()
 
-    /** "breathing" (default), "quiet" or "intent". */
+    /** The user's own "do this instead" line for the "alternative" pause style. */
+    var alternativeText: String
+        get() = prefs.getString("alternativeText", DEFAULT_ALTERNATIVE)?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_ALTERNATIVE
+        set(value) = prefs.edit().putString("alternativeText", value.trim().take(140)).apply()
+
+    /** One of [PauseStyles.all]; "breathing" is the default. */
     var pauseStyle: String
         get() = prefs.getString("pauseStyle", "breathing")?.takeIf { it in PauseStyles.all } ?: "breathing"
         set(value) = prefs.edit().putString("pauseStyle", if (value in PauseStyles.all) value else "breathing").apply()
@@ -32,11 +38,18 @@ class ConfigStore(context: Context) {
     var protectionEnabled: Boolean
         get() = prefs.getBoolean("protectionEnabled", false)
         set(value) = prefs.edit().putBoolean("protectionEnabled", value).apply()
+
+    companion object {
+        const val DEFAULT_ALTERNATIVE = "Stretch, drink some water, or message someone you care about."
+    }
 }
 
 enum class PauseEventType { SHOWN, CONTINUED, WENT_BACK, DISMISSED }
 
-object PauseStyles { val all = setOf("breathing", "quiet", "intent") }
+object PauseStyles {
+    /** Must match the modules registered in [PauseModules]. */
+    val all = setOf("breathing", "quiet", "intent", "box", "timecheck", "hold", "quote", "alternative")
+}
 
 /**
  * Apps that tell Android to hide all third-party overlay windows, so a pause screen can never
@@ -82,6 +95,25 @@ class EventStore(context: Context) {
             } catch (_: Exception) { /* skip corrupt line */ }
         }
         return counts
+    }
+
+    /** How many times [type] was logged for [pkg] since local midnight. */
+    @Synchronized
+    fun countToday(pkg: String, type: PauseEventType): Int {
+        if (!file.exists()) return 0
+        val start = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        var n = 0
+        file.forEachLine { raw ->
+            try {
+                val o = JSONObject(raw)
+                if (o.getLong("ts") >= start && o.getString("pkg") == pkg &&
+                    o.getString("type") == type.name) n++
+            } catch (_: Exception) { /* skip corrupt line */ }
+        }
+        return n
     }
 
     @Synchronized

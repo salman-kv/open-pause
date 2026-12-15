@@ -66,6 +66,11 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setAlternativeText(String text) async {
+    config = await _platform.saveConfig(alternativeText: text);
+    notifyListeners();
+  }
+
   Future<void> setPauseStyle(String style) async {
     config = await _platform.saveConfig(pauseStyle: style);
     notifyListeners();

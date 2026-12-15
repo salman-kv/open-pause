@@ -61,6 +61,7 @@ class PausePlatformPlugin(
                     call.argument<Int>("pauseSeconds")?.let { config.pauseSeconds = it }
                     call.argument<Int>("graceSeconds")?.let { config.graceSeconds = it }
                     call.argument<String>("pauseStyle")?.let { config.pauseStyle = it }
+                    call.argument<String>("alternativeText")?.let { config.alternativeText = it }
                     result.success(configMap())
                 }
                 "startProtection" -> {
@@ -93,6 +94,7 @@ class PausePlatformPlugin(
         "pauseSeconds" to config.pauseSeconds,
         "graceSeconds" to config.graceSeconds,
         "pauseStyle" to config.pauseStyle,
+        "alternativeText" to config.alternativeText,
         "protectionEnabled" to config.protectionEnabled,
     )
 
