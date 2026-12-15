@@ -66,6 +66,7 @@ class ProtectionService : Service() {
             },
             onGoBack = { pkg -> events.record(pkg, PauseEventType.WENT_BACK) },
         )
+        controller = overlay
         observer = UsageObserver(this, ::isRealApp) { pkg, ts, detectedAt ->
             main.post { handleForeground(pkg, ts, detectedAt) }
         }
@@ -95,8 +96,11 @@ class ProtectionService : Service() {
     }
 
     private fun handleForeground(pkg: String, eventTs: Long, detectedAt: Long) {
-        if (pkg == packageName) {              // our own settings app is never interrupted
-            overlay.dismiss(); return
+        if (pkg == packageName) {
+            // Our own app is never paused. While a pause is on screen, our own PauseActivity
+            // coming to the front is part of it, so leave it alone.
+            if (overlay.showingFor == null) overlay.dismiss()
+            return
         }
         val showing = overlay.showingFor
         if (showing != null && showing != pkg) {
@@ -163,6 +167,7 @@ class ProtectionService : Service() {
         thread.quitSafely()
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         main.post { overlay.dismiss() }
+        controller = null
         super.onDestroy()
     }
 
@@ -170,6 +175,8 @@ class ProtectionService : Service() {
 
     companion object {
         const val TAG = "OpenPause"
+        /** The live pause controller; used by [PauseActivity]. Main thread only. */
+        @Volatile var controller: OverlayController? = null
         private const val CHANNEL = "protection"
         private const val NOTIF_ID = 1
         private const val POLL_MS = 250L

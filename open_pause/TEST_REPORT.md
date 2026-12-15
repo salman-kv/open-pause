@@ -53,6 +53,24 @@ Limits: Android never restarts an app the user has force-stopped until they open
 
 Not tested: the intent screen on small phones / large font sizes (four buttons plus two actions may need scrolling), and TalkBack labels on the new buttons.
 
+## Real device: Samsung SM-E066B, Android 17 (added in step 4)
+
+Finding: the AlfaPay UAT banking app holds `HIDE_OVERLAY_WINDOWS` and hides every third-party overlay about 7 s after opening, so the overlay-only pause vanished before Continue (user saw the pause "minimise"). Confirmed by `dumpsys package` (permission granted) and by the overlay window staying attached but invisible.
+
+Fix: the overlay still shows first (fast frame, fallback), then the same pause views move into `PauseActivity` (own task, excluded from Recents, shown over lock screen). An activity cannot be hidden by `setHideOverlayWindows`.
+
+| # | Check (real phone, AlfaPay UAT, Breathing style) | Result |
+|---|---|---|
+| 28 | Pause stays on screen past 17 s; AlfaPay no longer hides it | Pass |
+| 29 | Continue after countdown → AlfaPay shown, `CONTINUED` logged, no PauseActivity left | Pass |
+| 30 | Go back → launcher, `WENT_BACK` logged, no PauseActivity left | Pass |
+| 31 | System Back key on the pause = Go back (`WENT_BACK`) | Pass |
+| 32 | Home key on the pause → launcher, `DISMISSED`, activity finished | Pass |
+| 33 | `adb install -r` (update) with protection on → service restarted by itself on the phone | Pass |
+| 34 | First overlay frame on phone, cold AlfaPay launch: 437 ms (detect 126, draw 246) | Measured; slower than emulator, to be investigated |
+
+Not tested: other banking apps, screen-off/lock-screen behaviour, Android versions below 14 (background-launch rules differ), Intent style on the phone.
+
 ## Latency (OS "app resumed" event → first overlay frame drawn)
 
 12 consecutive launches of Chrome, emulator, debug build, 250 ms poll interval:

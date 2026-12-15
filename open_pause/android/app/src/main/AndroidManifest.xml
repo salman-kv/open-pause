@@ -35,6 +35,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen pause. Own task, hidden from Recents, shown over the lock screen.
+             Cannot be hidden by apps that call setHideOverlayWindows (banking apps). -->
+        <activity
+            android:name=".PauseActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+
         <service
             android:name=".ProtectionService"
             android:exported="false"

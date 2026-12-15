@@ -1,6 +1,7 @@
 package com.openpause.open_pause
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -39,7 +40,11 @@ class OverlayController(
     var showingFor: String? = null
         private set
 
-    private var attached = false
+    /** A pause is on screen (in the overlay window or inside [PauseActivity]). */
+    private var active = false
+    /** The view is currently attached to the overlay window. */
+    private var inWindow = false
+    private var host: Activity? = null
     private var remaining = 0
     private var firstFrameLogTs: Long = 0L
 
@@ -90,7 +95,7 @@ class OverlayController(
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!attached) return
+            if (!active) return
             remaining--
             renderCountdown()
             if (remaining > 0) main.postDelayed(this, 1000)
@@ -165,8 +170,8 @@ class OverlayController(
 
     /** @param eventTs when the OS says the app was resumed; used only for latency logging. */
     fun show(pkg: String, label: String, seconds: Int, style: String, eventTs: Long, detectedAt: Long) {
-        if (attached && showingFor == pkg) return
-        if (attached) detach()
+        if (active && showingFor == pkg) return
+        if (active) detach()
         showingFor = pkg
         remaining = seconds
         this.style = style
@@ -186,28 +191,15 @@ class OverlayController(
         styleButton(continueBtn, Color.argb(60, 255, 255, 255), Color.WHITE)
         renderCountdown()
 
-        val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        val lp = WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.OPAQUE,
-        ).apply {
-            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            // Cover the navigation bar area too (default would fit inside it).
-            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
-            title = "OpenPauseOverlay"
-        }
-
         val addAt = System.currentTimeMillis()
-        wm.addView(root, lp)
-        attached = true
-        root.requestFocus()
+        active = true
+        addToWindow()
         if (breathing) breathAnim.start()
         main.postDelayed(tick, 1000)
+        // Second layer: banking apps can hide every overlay window (HIDE_OVERLAY_WINDOWS) but
+        // cannot hide another app's activity, so move the pause into a full-screen activity.
+        // The overlay stays as the fast first frame and as the fallback if this launch is refused.
+        startPauseActivity()
 
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
@@ -221,9 +213,70 @@ class OverlayController(
     }
 
     fun dismiss() {
-        if (!attached) return
+        if (!active) return
         detach()
     }
+
+    private fun addToWindow() {
+        val lp = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.OPAQUE,
+        ).apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            // Cover the navigation bar area too (default would fit inside it).
+            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+            title = "OpenPauseOverlay"
+        }
+        (root.parent as? ViewGroup)?.removeView(root)
+        wm.addView(root, lp)
+        inWindow = true
+        root.requestFocus()
+    }
+
+    private fun removeFromWindow() {
+        if (!inWindow) return
+        try { wm.removeViewImmediate(root) } catch (_: Throwable) {}
+        inWindow = false
+    }
+
+    private fun startPauseActivity() {
+        try {
+            context.startActivity(
+                Intent(context, PauseActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            )
+        } catch (t: Throwable) { Log.w(TAG, "Pause activity launch refused; overlay only", t) }
+    }
+
+    /** Called by [PauseActivity]: move the (already running) pause screen into the activity. */
+    fun attachToActivity(a: Activity): Boolean {
+        if (!active) return false
+        removeFromWindow()
+        (root.parent as? ViewGroup)?.removeView(root)
+        host = a
+        a.setContentView(root)
+        root.requestFocus()
+        Log.i(TAG, "PAUSE_ACTIVITY attached for=$showingFor remaining=$remaining")
+        return true
+    }
+
+    /** Called when [PauseActivity] is destroyed without us asking (e.g. killed by the system). */
+    fun activityGone(a: Activity) {
+        if (host !== a) return
+        host = null
+        (root.parent as? ViewGroup)?.removeView(root)
+        if (active) {
+            try { addToWindow() } catch (t: Throwable) { Log.w(TAG, "overlay re-add failed", t) }
+        }
+    }
+
+    fun requestGoBack() = goBack()
 
     private fun goBack() {
         val pkg = showingFor ?: return
@@ -242,8 +295,12 @@ class OverlayController(
     private fun detach() {
         main.removeCallbacks(tick)
         breathAnim.cancel()
-        try { wm.removeViewImmediate(root) } catch (_: Throwable) {}
-        attached = false
+        removeFromWindow()
+        val a = host
+        host = null
+        (root.parent as? ViewGroup)?.removeView(root)
+        a?.finish()
+        active = false
         showingFor = null
     }
 

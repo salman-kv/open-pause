@@ -88,7 +88,7 @@ Later ideas from the second document (Attention Budget, coach, challenges, deskt
 ### Next steps, one at a time (each: build → test → report)
 1. ~~Restart protection after reboot / app update~~ — done and tested on emulator (`TEST_REPORT.md` #17–20).
 2. ~~Exclude apps that hide overlays (Settings) from the picker and show an in-app note.~~ — done (`TEST_REPORT.md` #22).
-3. Real-device run on at least one Pixel + one Samsung/Xiaomi: re-measure latency, battery drain over a day, OEM kill behaviour.
+3. (Started: Samsung SM-E066B / Android 17 — found and fixed banking-app overlay hiding with `PauseActivity`, see `TEST_REPORT.md` #28–34.) Real-device run on at least one Pixel + one Samsung/Xiaomi: re-measure latency, battery drain over a day, OEM kill behaviour.
 4. Screen-off/on, split-screen, rotation, TalkBack, large fonts on the pause screen.
 5. ~~Pause styles (intent prompt, quiet countdown)~~ — done (`TEST_REPORT.md` #23–26). Per-app overrides still open.
 6. iOS spike on a Mac (§5) — and file the Apple Family Controls entitlement request now.
