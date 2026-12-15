@@ -1,0 +1,8 @@
+﻿# Open Pause - repo root
+# Product source documents (not code); remove this line to track them.
+/doc/
+
+# Local tooling / OS
+.claude/
+.DS_Store
+Thumbs.db

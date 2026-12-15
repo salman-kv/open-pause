@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+/// Which system permissions the user has granted (Android).
+class PermissionStatus {
+  const PermissionStatus({
+    required this.usageAccess,
+    required this.overlay,
+    required this.notifications,
+    required this.batteryUnrestricted,
+  });
+
+  final bool usageAccess;
+  final bool overlay;
+  final bool notifications;
+  final bool batteryUnrestricted;
+
+  /// Minimum needed for protection to work.
+  bool get requiredGranted => usageAccess && overlay;
+
+  factory PermissionStatus.fromMap(Map<dynamic, dynamic> m) => PermissionStatus(
+        usageAccess: m['usageAccess'] == true,
+        overlay: m['overlay'] == true,
+        notifications: m['notifications'] == true,
+        batteryUnrestricted: m['batteryUnrestricted'] == true,
+      );
+}
+
+class InstalledApp {
+  const InstalledApp({required this.package, required this.label, required this.icon});
+  final String package;
+  final String label;
+  final Uint8List icon;
+}
+
+class PauseConfig {
+  const PauseConfig({
+    required this.monitored,
+    required this.pauseSeconds,
+    required this.graceSeconds,
+    required this.protectionEnabled,
+    this.pauseStyle = 'breathing',
+  });
+
+  final Set<String> monitored;
+  final int pauseSeconds;
+  final int graceSeconds;
+  final bool protectionEnabled;
+
+  /// 'breathing', 'quiet' or 'intent'.
+  final String pauseStyle;
+
+  factory PauseConfig.fromMap(Map<dynamic, dynamic> m) => PauseConfig(
+        monitored: ((m['monitored'] as List?) ?? const []).cast<String>().toSet(),
+        pauseSeconds: (m['pauseSeconds'] as int?) ?? 10,
+        graceSeconds: (m['graceSeconds'] as int?) ?? 60,
+        protectionEnabled: m['protectionEnabled'] == true,
+        pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
+      );
+}
+
+class TodayStats {
+  const TodayStats({required this.shown, required this.continued, required this.wentBack});
+  final int shown;
+  final int continued;
+  final int wentBack;
+
+  factory TodayStats.fromMap(Map<dynamic, dynamic> m) => TodayStats(
+        shown: (m['shown'] as int?) ?? 0,
+        continued: (m['continued'] as int?) ?? 0,
+        wentBack: (m['wentBack'] as int?) ?? 0,
+      );
+}
+
+/// Contract between Flutter and the platform enforcement layer.
+/// Android is implemented in Kotlin; iOS will be implemented with Screen Time extensions.
+abstract class PausePlatformService {
+  Future<PermissionStatus> getPermissionStatus();
+  Future<void> openUsageAccessSettings();
+  Future<void> openOverlaySettings();
+  Future<void> openBatterySettings();
+  Future<void> requestNotifications();
+  Future<List<InstalledApp>> getInstalledApps();
+  Future<PauseConfig> getConfig();
+  Future<PauseConfig> saveConfig(
+      {Set<String>? monitored, int? pauseSeconds, int? graceSeconds, String? pauseStyle});
+  Future<void> startProtection();
+  Future<void> stopProtection();
+  Future<bool> isProtectionRunning();
+  Future<TodayStats> getTodayStats();
+  Future<void> clearData();
+}
+
+class MethodChannelPauseService implements PausePlatformService {
+  static const _ch = MethodChannel('openpause/platform');
+
+  @override
+  Future<PermissionStatus> getPermissionStatus() async =>
+      PermissionStatus.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getPermissionStatus') ?? {});
+
+  @override
+  Future<void> openUsageAccessSettings() => _ch.invokeMethod('openUsageAccessSettings');
+
+  @override
+  Future<void> openOverlaySettings() => _ch.invokeMethod('openOverlaySettings');
+
+  @override
+  Future<void> openBatterySettings() => _ch.invokeMethod('openBatterySettings');
+
+  @override
+  Future<void> requestNotifications() => _ch.invokeMethod('requestNotifications');
+
+  @override
+  Future<List<InstalledApp>> getInstalledApps() async {
+    final raw = await _ch.invokeListMethod<dynamic>('getInstalledApps') ?? [];
+    return raw.map((e) {
+      final m = e as Map<dynamic, dynamic>;
+      return InstalledApp(
+        package: m['package'] as String,
+        label: m['label'] as String,
+        icon: base64Decode(m['icon'] as String),
+      );
+    }).toList();
+  }
+
+  @override
+  Future<PauseConfig> getConfig() async =>
+      PauseConfig.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getConfig') ?? {});
+
+  @override
+  Future<PauseConfig> saveConfig(
+      {Set<String>? monitored, int? pauseSeconds, int? graceSeconds, String? pauseStyle}) async {
+    final res = await _ch.invokeMapMethod<dynamic, dynamic>('saveConfig', {
+      'monitored': ?monitored?.toList(),
+      'pauseSeconds': ?pauseSeconds,
+      'graceSeconds': ?graceSeconds,
+      'pauseStyle': ?pauseStyle,
+    });
+    return PauseConfig.fromMap(res ?? {});
+  }
+
+  @override
+  Future<void> startProtection() => _ch.invokeMethod('startProtection');
+
+  @override
+  Future<void> stopProtection() => _ch.invokeMethod('stopProtection');
+
+  @override
+  Future<bool> isProtectionRunning() async => (await _ch.invokeMethod<bool>('isProtectionRunning')) ?? false;
+
+  @override
+  Future<TodayStats> getTodayStats() async =>
+      TodayStats.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getTodayStats') ?? {});
+
+  @override
+  Future<void> clearData() => _ch.invokeMethod('clearData');
+}
