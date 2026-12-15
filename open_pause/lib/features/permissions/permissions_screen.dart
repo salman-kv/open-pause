@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
@@ -14,6 +15,34 @@ class PermissionsScreen extends StatelessWidget {
       builder: (context, _) {
         final p = controller.permissions;
         final a = controller.actions;
+        if (defaultTargetPlatform == TargetPlatform.iOS) {
+          // iOS: Screen Time access (for the system shield) and notifications only.
+          return Scaffold(
+            appBar: AppBar(title: const Text('Permissions')),
+            body: ListView(padding: const EdgeInsets.all(16), children: [
+              const Text('Everything stays on your iPhone. Open Pause never reads what is '
+                  'inside other apps.'),
+              const SizedBox(height: 16),
+              _PermCard(
+                key: const Key('perm_usage'),
+                title: 'Screen Time access',
+                why: 'Lets Open Pause cover the apps you choose with a pause screen. '
+                    'Only needed for the Screen Time shield, not for the Shortcuts route.',
+                granted: p?.usageAccess ?? false,
+                required: false,
+                onGrant: a.usage,
+              ),
+              _PermCard(
+                key: const Key('perm_notifications'),
+                title: 'Notifications',
+                why: 'Used for the optional "tap to start your pause" hand-off.',
+                granted: p?.notifications ?? false,
+                required: false,
+                onGrant: a.notifications,
+              ),
+            ]),
+          );
+        }
         return Scaffold(
           appBar: AppBar(title: const Text('Permissions')),
           body: ListView(

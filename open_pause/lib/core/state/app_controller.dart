@@ -5,9 +5,53 @@ import '../platform/pause_platform_service.dart';
 
 /// Single source of truth for UI state. Talks only to [PausePlatformService].
 class AppController extends ChangeNotifier {
-  AppController(this._platform);
+  /// [pollPendingPause] defaults to "only on iOS", where the Shortcuts App Intent queues pauses.
+  AppController(this._platform, {bool? pollPendingPause})
+      : _pollPendingPause = pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS;
 
   final PausePlatformService _platform;
+  final bool _pollPendingPause;
+
+  /// iOS: a pause waiting to be shown full-screen over the app. Null otherwise.
+  PauseRequest? pendingPause;
+
+  /// Asks the native side whether the App Intent queued a pause. Cheap; call on start and resume.
+  Future<void> checkPendingPause() async {
+    if (!_pollPendingPause || pendingPause != null) return;
+    try {
+      final p = await _platform.getPendingPause();
+      if (p != null) {
+        pendingPause = p;
+        notifyListeners();
+      }
+    } on PlatformException catch (e) {
+      error = e.message;
+    }
+  }
+
+  Future<void> finishPause({required bool continued, String? reason}) async {
+    final p = pendingPause;
+    if (p == null) return;
+    pendingPause = null;
+    notifyListeners();
+    try {
+      await _platform.completePause(
+          pkg: p.pkg, outcome: continued ? 'continued' : 'wentBack', reason: reason);
+    } on PlatformException catch (e) {
+      error = e.message;
+    }
+    await refresh();
+  }
+
+  /// iOS: open Apple's Screen Time picker, then refresh the selected count.
+  Future<void> pickScreenTimeApps() async {
+    try {
+      await _platform.pickApps();
+    } on PlatformException catch (e) {
+      error = e.message;
+    }
+    await refresh();
+  }
 
   PermissionStatus? permissions;
   PauseConfig? config;
@@ -20,6 +64,7 @@ class AppController extends ChangeNotifier {
   Future<void> init() async {
     await refresh();
     await loadApps();
+    await checkPendingPause();
   }
 
   /// Re-reads everything cheap. Call on app resume (the user may have just changed a permission).

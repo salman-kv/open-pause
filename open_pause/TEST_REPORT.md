@@ -118,3 +118,12 @@ Breakdown: detection delay (poll) 4–171 ms; drawing the pre-built overlay 9–
 - Back-key on the overlay, notification permission flow (POST_NOTIFICATIONS grant).
 - Android 17 behaviour and Play Console declarations for `specialUse` foreground service.
 - Everything on iOS.
+
+
+## iOS (written 2026-12-15, not run on a device)
+
+41. Dart pause screens for all 8 styles: widget tests pass (countdown gating, intent gating,
+    hold 1 s vs 3 s press, time check count, box phases, quote, queued pause covers the app and
+    reports back, Android never shows a queued pause, iOS apps screen).
+42. Swift (store, channel, App Intent, 3 extensions): NOT compiled, NOT run. Needs a Mac, iPhone
+    and Xcode. See `ios/IOS_SETUP.md`.

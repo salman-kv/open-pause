@@ -144,3 +144,58 @@ Recommended first batch: **4, 5, 6, 9, 11** (cheap, native views only, useful on
 3. Per-app override and shuffle.
 4. Activities 7 and 8 (typing, activity-only).
 5. iOS spike once a Mac and iPhone are available; file the entitlement request now.
+
+
+## 10. Building all of this on iOS (research, 2026-12-15)
+
+Nothing here is built or tested: this machine has no Mac, and the Simulator cannot run Screen Time APIs. Sources are Apple forum threads, one sec's docs and one community write-up, so treat each "works" as unverified until the Mac spike (9.5).
+
+### 10.1 Three ways to get an interruption on iOS
+| Route | How it works | Needs | Strength | Weakness |
+|---|---|---|---|---|
+| A. Screen Time shield | FamilyControls picks apps, ManagedSettings shields them, a ShieldConfiguration extension styles the system shield, a ShieldAction extension handles its 2 buttons, DeviceActivityMonitor re-shields. | Family Controls (Distribution) entitlement; real iPhone. | Instant, no polling, survives reboot, cannot be hidden by the target app, no battery cost. | Text, icon, colours and 2 buttons only. Cannot open our app. Re-shield timing is coarse (below). |
+| B. Shortcuts + App Intent (the one sec model) | User adds a Shortcuts "App is opened" automation per app. It runs our App Intent. The intent checks a short-lived "launch pass" in an App Group; no pass: it opens Open Pause in the foreground, which shows ANY pause screen, then writes a pass and opens the target app by URL scheme. iOS 26 intents can declare `supportedModes = [.background, .foreground(.dynamic)]`, which a community clone uses to avoid the automation looping. | No entitlement. Apple Developer account, Mac, iPhone. iOS 26+ for the loop fix. | Full custom UI: all 8 styles, typing, hold, animation. | One automation per app set up by the user (iOS 27 can import automations but the user must still switch them on); the target app may flash before ours opens; the loop fix is one author's report and must be tested. |
+| C. Hybrid | Shield (A) is the gate; its Continue button closes the shield and posts a local notification; tapping it opens Open Pause for the rich pause; then the shield is removed for the grace window and the target app is opened. | Entitlement + notification permission. | Rich UI plus system-level gating. | Extra tap and about a second of delay; notifications can be delayed or summarised; a forum reports an App Store rejection (guideline 2.5.1) for launching the host app directly from the shield extension, so only the notification route is safe. |
+
+### 10.2 Feature by feature
+| Android feature (built) | iOS route A (shield) | iOS route B (Shortcuts + intent) |
+|---|---|---|
+| Detect that a chosen app opened | The OS does it; no service. | The automation does it. |
+| Restart after reboot / update | Shields persist in the ManagedSettings store; nothing to restart. | Automations persist; nothing to restart. |
+| Pause cannot be hidden by banking apps | Yes: it is system UI. | Our app is a normal foreground app, so yes. |
+| Per-app choice | Yes: the shield extension receives the app token and can look up that app's config in an App Group. | Yes: each automation runs our intent with an app parameter. |
+| Breathing, Box breathing | No (no animation). Best effort: static title "Breathe in..." text. | Yes. |
+| Quiet countdown | No live countdown on the shield. | Yes. |
+| Ask my intent | No (only 2 buttons). | Yes. |
+| Time check | Opens count: yes (count shield displays in the App Group, show it in the subtitle). Minutes in app: no. | Opens count: yes. Minutes: no documented way (see 10.3). |
+| Hold to continue | No. | Yes. |
+| Quote, My alternative | Yes, as title/subtitle text. | Yes. |
+| Continue + grace window | Remove the shield for the app, then re-shield. See 10.3: minimum interval problem. | The launch pass has an expiry we choose, so any grace length works. |
+| Go back | Shield secondary button: close. | Our Go back: return to the Home Screen is not possible to force; we can only end our screen, so the user lands in Open Pause or the previous app (to be tested). |
+| Stats (pauses, went back, continued) | Count in the extensions via App Group. | Count in the app. |
+
+### 10.3 Known limits to design around
+- **Re-shield timing:** DeviceActivity schedules have a reported 15 minute minimum interval, and a forum thread reports `intervalDidEnd` not firing for a non-repeating timed unlock. Our 30 s, 1 min and 5 min grace options may therefore be impossible on route A; test thresholds, `intervalDidStart` tricks and a guard that reads an App Group "unlock until" time.
+- **Usage minutes:** DeviceActivityReport runs in a read-only sandbox; its data cannot be sent to the main app by any documented route. So "min in the app" is display-only in a report view, not usable inside a pause screen.
+- **Extension writes:** the report extension cannot write to the App Group; shield and monitor extensions can (to be confirmed on a device).
+- **Shield buttons:** a ShieldAction responds with `.none`, `.defer` or `.close`; no supported way to open the parent app. A TestFlight-only bug (shield not clearing after a custom button) is reported; test on TestFlight early.
+- **Entitlement:** request at developer.apple.com (Family Controls Distribution). 2026 reports: a few days to 4+ weeks, no published turnaround; approval is team-wide but extension bundle IDs have caused profile problems.
+- **System apps:** whether Settings and other system apps can be shielded is unverified.
+
+### 10.4 Recommended build order for iOS
+1. **Route B first** (no entitlement wait): Flutter app on iOS (already scaffolded), plus a native Swift App Intent target. Rebuild the pause modules for iOS as Flutter widgets (Android keeps native views because they must be fast inside a service; on iOS our own app is in the foreground, so Flutter is fine). Share config and passes through an App Group via a small Swift channel.
+2. **File the Family Controls request now**, in parallel.
+3. **Route A** once approved: text-only shield with the four text styles, per-app config, opens counter.
+4. **Route C** only if the notification hand-off tests well.
+5. Same event log format as Android (SHOWN, CONTINUED with reason, WENT_BACK) in the App Group.
+
+### 10.5 What I can do from this Windows machine
+Write the Swift sources (App Intent, ShieldConfiguration, ShieldAction, DeviceActivityMonitor, App Group helper) and the Flutter iOS pause screens, but I cannot compile or run them. Adding the extension targets and capabilities needs Xcode on a Mac. Expect fixes on the first real build.
+
+## 11. iOS code written, untested (2026-12-15)
+
+Written on Windows, never compiled: `open_pause/ios/` Swift (shared store, channel, App Intent,
+three Screen Time extensions) and the Flutter side (`PauseScreen` with all 8 styles, iOS apps
+screen, `getPendingPause` / `completePause` / `pickApps`). Dart is covered by widget tests
+(`test/pause_screen_test.dart`). Mac setup and the spike checklist are in
+`open_pause/ios/IOS_SETUP.md`.

@@ -18,7 +18,7 @@ class HomeScreen extends StatelessWidget {
         final perms = controller.permissions;
         final cfg = controller.config;
         final ready = perms?.requiredGranted ?? false;
-        final selected = cfg?.monitored.length ?? 0;
+        final selected = (cfg?.monitored.length ?? 0) + (cfg?.screenTimeSelected ?? 0);
 
         return Scaffold(
           appBar: AppBar(title: const Text('Open Pause')),

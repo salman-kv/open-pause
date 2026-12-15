@@ -51,6 +51,25 @@ class FakePlatform implements PausePlatformService {
   Future<TodayStats> getTodayStats() async => const TodayStats(shown: 3, continued: 1, wentBack: 2);
   @override
   Future<void> clearData() async {}
+  PauseRequest? pending;
+  String? completedOutcome;
+  String? completedReason;
+  @override
+  Future<PauseRequest?> getPendingPause() async {
+    final p = pending;
+    pending = null;
+    return p;
+  }
+
+  @override
+  Future<void> completePause(
+      {required String pkg, required String outcome, String? reason}) async {
+    completedOutcome = outcome;
+    completedReason = reason;
+  }
+
+  @override
+  Future<int?> pickApps() async => null;
   @override
   Future<void> openUsageAccessSettings() async {}
   @override

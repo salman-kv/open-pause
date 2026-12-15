@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Which system permissions the user has granted (Android).
@@ -16,8 +17,10 @@ class PermissionStatus {
   final bool notifications;
   final bool batteryUnrestricted;
 
-  /// Minimum needed for protection to work.
-  bool get requiredGranted => usageAccess && overlay;
+  /// Minimum needed for protection to work. On iOS nothing is required up front: the Shortcuts
+  /// route needs no permission and Screen Time access is asked for when the shield is used.
+  bool get requiredGranted =>
+      defaultTargetPlatform == TargetPlatform.iOS ? true : usageAccess && overlay;
 
   factory PermissionStatus.fromMap(Map<dynamic, dynamic> m) => PermissionStatus(
         usageAccess: m['usageAccess'] == true,
@@ -42,8 +45,13 @@ class PauseConfig {
     required this.protectionEnabled,
     this.pauseStyle = 'breathing',
     this.alternativeText = '',
+    this.screenTimeSelected = 0,
   });
 
+  /// iOS only: how many apps/categories were picked with Apple's Screen Time picker.
+  final int screenTimeSelected;
+
+  /// Apps the user has chosen to pause (Android packages; iOS Shortcuts app keys).
   final Set<String> monitored;
   final int pauseSeconds;
   final int graceSeconds;
@@ -62,6 +70,36 @@ class PauseConfig {
         protectionEnabled: m['protectionEnabled'] == true,
         pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
         alternativeText: (m['alternativeText'] as String?) ?? '',
+        screenTimeSelected: (m['screenTimeSelected'] as int?) ?? 0,
+      );
+}
+
+/// iOS: a pause that the Shortcuts App Intent asked our app to show.
+class PauseRequest {
+  const PauseRequest({
+    required this.pkg,
+    required this.label,
+    required this.style,
+    required this.seconds,
+    this.alternative = '',
+    this.opensToday = 1,
+  });
+
+  /// Identifies the app (iOS: the Shortcuts app key, e.g. "instagram").
+  final String pkg;
+  final String label;
+  final String style;
+  final int seconds;
+  final String alternative;
+  final int opensToday;
+
+  factory PauseRequest.fromMap(Map<dynamic, dynamic> m) => PauseRequest(
+        pkg: (m['pkg'] as String?) ?? '',
+        label: (m['label'] as String?) ?? 'the app',
+        style: (m['style'] as String?) ?? 'breathing',
+        seconds: (m['seconds'] as int?) ?? 10,
+        alternative: (m['alternative'] as String?) ?? '',
+        opensToday: (m['opensToday'] as int?) ?? 1,
       );
 }
 
@@ -100,6 +138,17 @@ abstract class PausePlatformService {
   Future<bool> isProtectionRunning();
   Future<TodayStats> getTodayStats();
   Future<void> clearData();
+
+  /// iOS: the pause the App Intent queued for us, or null. Android always returns null.
+  Future<PauseRequest?> getPendingPause();
+
+  /// iOS: report how the user left the pause. [outcome] is "continued" or "wentBack".
+  /// On "continued" the native side grants a short pass and opens the target app.
+  Future<void> completePause({required String pkg, required String outcome, String? reason});
+
+  /// iOS: show Apple's Screen Time app picker. Returns how many items are selected,
+  /// or null when the platform has no such picker (Android).
+  Future<int?> pickApps();
 }
 
 class MethodChannelPauseService implements PausePlatformService {
@@ -171,4 +220,32 @@ class MethodChannelPauseService implements PausePlatformService {
 
   @override
   Future<void> clearData() => _ch.invokeMethod('clearData');
+
+  @override
+  Future<PauseRequest?> getPendingPause() async {
+    try {
+      final m = await _ch.invokeMapMethod<dynamic, dynamic>('getPendingPause');
+      return m == null ? null : PauseRequest.fromMap(m);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> completePause({required String pkg, required String outcome, String? reason}) async {
+    try {
+      await _ch.invokeMethod('completePause', {'pkg': pkg, 'outcome': outcome, 'reason': ?reason});
+    } on MissingPluginException {
+      // Not an iOS build: nothing to complete.
+    }
+  }
+
+  @override
+  Future<int?> pickApps() async {
+    try {
+      return await _ch.invokeMethod<int>('pickApps');
+    } on MissingPluginException {
+      return null;
+    }
+  }
 }

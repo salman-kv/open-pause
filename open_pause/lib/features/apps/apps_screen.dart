@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
+import 'ios_apps_body.dart';
 
 class AppsScreen extends StatefulWidget {
   const AppsScreen({super.key, required this.controller});
@@ -16,6 +18,15 @@ class _AppsScreenState extends State<AppsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return ListenableBuilder(
+        listenable: c,
+        builder: (context, _) => Scaffold(
+          appBar: AppBar(title: const Text('Apps to pause')),
+          body: IosAppsBody(controller: c),
+        ),
+      );
+    }
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
