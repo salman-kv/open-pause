@@ -248,6 +248,12 @@ class _PauseScreenState extends State<PauseScreen> {
     ],
   );
 
+  static String _usageText(int minutes) => minutes <= 0
+      ? 'Under a minute'
+      : minutes < 60
+      ? '$minutes mins'
+      : '${minutes ~/ 60} h ${minutes % 60} min';
+
   Widget _header() {
     final sub = _subtitle;
     return Column(
@@ -256,6 +262,17 @@ class _PauseScreenState extends State<PauseScreen> {
           widget.request.label,
           style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 14),
         ),
+        if (widget.options.showStats &&
+            widget.request.minutesToday != null) ...[
+          const SizedBox(height: 8),
+          _Stat(
+            key: const Key('statUsage'),
+            label: "Today's usage",
+            value: _usageText(widget.request.minutesToday!),
+            center: true,
+            big: true,
+          ),
+        ],
         const SizedBox(height: 6),
         Text(
           _title,
@@ -281,39 +298,8 @@ class _PauseScreenState extends State<PauseScreen> {
   }
 
   Widget _footer(PausePalette pal) {
-    final r = widget.request;
-    final showStats = widget.options.showStats;
-    final minutes = r.minutesToday;
     return Column(
       children: [
-        if (showStats) ...[
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              if (minutes != null)
-                Expanded(
-                  child: _Stat(
-                    key: const Key('statUsage'),
-                    label: "Today's usage",
-                    value: minutes <= 0
-                        ? 'Under a minute'
-                        : minutes < 60
-                        ? '$minutes mins'
-                        : '${minutes ~/ 60} h ${minutes % 60} min',
-                  ),
-                ),
-              Expanded(
-                child: _Stat(
-                  key: const Key('statOpens'),
-                  label: 'Opens today',
-                  value: r.opensToday == 1 ? '1 time' : '${r.opensToday} times',
-                  alignEnd: minutes != null,
-                  center: minutes == null,
-                ),
-              ),
-            ],
-          ),
-        ],
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
@@ -472,21 +458,17 @@ class _Stat extends StatelessWidget {
     super.key,
     required this.label,
     required this.value,
-    this.alignEnd = false,
     this.center = false,
+    this.big = false,
   });
   final String label;
   final String value;
-  final bool alignEnd;
   final bool center;
+  final bool big;
 
   @override
   Widget build(BuildContext context) {
-    final align = center
-        ? CrossAxisAlignment.center
-        : alignEnd
-        ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start;
+    final align = center ? CrossAxisAlignment.center : CrossAxisAlignment.start;
     return Column(
       crossAxisAlignment: align,
       children: [
@@ -497,9 +479,9 @@ class _Stat extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
-            fontSize: 15,
+            fontSize: big ? 24 : 15,
             fontWeight: FontWeight.w700,
           ),
         ),

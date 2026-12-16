@@ -190,17 +190,25 @@ class ProtectionService : Service() {
 
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
+        // A channel's importance cannot be changed by the app once created, so use a new one.
+        nm.deleteNotificationChannel(OLD_CHANNEL)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Required by Android while Open Pause is on. Safe to turn off in system settings."
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+            }
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Open Pause is on")
-            .setContentText("Watching ${config.monitoredPackages.size} app(s)")
+            .setSmallIcon(R.drawable.ic_stat_pause)
+            .setContentTitle("Open Pause")
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_SECRET)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -227,7 +235,8 @@ class ProtectionService : Service() {
         const val TAG = "OpenPause"
         /** The live pause controller; used by [PauseActivity]. Main thread only. */
         @Volatile var controller: OverlayController? = null
-        private const val CHANNEL = "protection"
+        private const val CHANNEL = "protection_quiet"
+        private const val OLD_CHANNEL = "protection"
         private const val NOTIF_ID = 1
         // Poll intervals (ms). Home screen is where apps get opened, so it is the fast one.
         private const val HOME_MS = 100L

@@ -101,9 +101,7 @@ class OverlayController(
     private val subtitle = ui.text(15f, Color.argb(170, 255, 255, 255))
     private val middle = FrameLayout(context)
     private val usageLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
-    private val usageValue = ui.text(16f, Color.WHITE, bold = true)
-    private val opensLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
-    private val opensValue = ui.text(16f, Color.WHITE, bold = true)
+    private val usageValue = ui.text(22f, Color.WHITE, bold = true)
     private val statsRow = LinearLayout(context)
     private val backBtn = PillButton(ui)
     private val continueBtn = PillButton(ui)
@@ -146,15 +144,14 @@ class OverlayController(
 
         statsRow.orientation = LinearLayout.HORIZONTAL
         usageLabel.text = "Today's usage"
-        opensLabel.text = "Opens today"
-        statsRow.addView(column(usageLabel, usageValue, Gravity.START), LinearLayout.LayoutParams(0, -2, 1f))
-        statsRow.addView(column(opensLabel, opensValue, Gravity.END), LinearLayout.LayoutParams(0, -2, 1f))
+        statsRow.addView(column(usageLabel, usageValue, Gravity.CENTER_HORIZONTAL), LinearLayout.LayoutParams(-1, -2))
 
         card.addView(appLabel, wrap())
+        // Today's usage sits right under the app name so it is the first thing seen.
+        card.addView(statsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         card.addView(title, wrap(top = ui.dp(6)))
         card.addView(subtitle, wrap(top = ui.dp(6)))
         card.addView(middle, LinearLayout.LayoutParams(-1, ui.dp(260)).apply { topMargin = ui.dp(10) })
-        card.addView(statsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(10) })
         card.addView(backBtn, btnParams(top = ui.dp(20)))
         card.addView(continueBtn, btnParams(top = ui.dp(10)))
 
@@ -232,7 +229,7 @@ class OverlayController(
         applyLayout(cardMode)
         val stats = config.showStats
         statsRow.visibility = if (stats) View.VISIBLE else View.GONE
-        if (stats) fillStats(pkg, timeCheck, opens, minutes)
+        if (stats) fillStats(pkg, timeCheck, minutes)
 
         module.onShow(env)
         continueBtn.fraction = 0f
@@ -392,25 +389,22 @@ class OverlayController(
 
     // ------------------------------------------------------------------ stats
 
-    private fun fillStats(pkg: String, known: Boolean, opens: Int, minutes: Int) {
-        if (known) { showStats(opens, minutes); return }
+    private fun fillStats(pkg: String, known: Boolean, minutes: Int) {
+        if (known) { showStats(minutes); return }
         usageValue.text = "–"
-        opensValue.text = "–"
         io.execute {
-            val o = try { events.countToday(pkg, PauseEventType.SHOWN) } catch (_: Throwable) { 0 }
             val m = foregroundMinutesToday(pkg)
-            main.post { if (showingFor == pkg) showStats(o, m) }
+            main.post { if (showingFor == pkg) showStats(m) }
         }
     }
 
-    private fun showStats(opens: Int, minutes: Int) {
+    private fun showStats(minutes: Int) {
         usageValue.text = when {
             minutes <= 0 -> "< 1 min"
             minutes == 1 -> "1 min"
             minutes < 60 -> "$minutes mins"
             else -> "${minutes / 60} h ${minutes % 60} min"
         }
-        opensValue.text = if (opens == 1) "1 time" else "$opens times"
     }
 
     private fun foregroundMinutesToday(pkg: String): Int = try {

@@ -145,7 +145,7 @@ void main() {
     },
   );
 
-  testWidgets('time check counts up to the opens and shows the usage stats', (
+  testWidgets('time check counts up to the opens and shows the usage', (
     t,
   ) async {
     await show(t, req('timecheck', opens: 7, minutes: 18));
@@ -154,7 +154,8 @@ void main() {
     expect(find.text('times you opened Instagram today'), findsOneWidget);
     expect(find.text('18 min in the app so far'), findsOneWidget);
     expect(find.text('18 mins'), findsOneWidget);
-    expect(find.text('7 times'), findsOneWidget);
+    // The opens count lives only inside this style, not in the shared stats area.
+    expect(find.text('7 times'), findsNothing);
   });
 
   testWidgets('alternative shows the user text', (t) async {
@@ -253,18 +254,26 @@ void main() {
   });
 
   testWidgets(
-    'stats row: opens always, usage only when the platform knows it',
+    'usage sits right under the app name; opens-today is not on the pause screen',
     (t) async {
       await show(t, req('quiet', opens: 4, minutes: 25));
       expect(find.text('Today\'s usage'), findsOneWidget);
       expect(find.text('25 mins'), findsOneWidget);
-      expect(find.text('Opens today'), findsOneWidget);
-      expect(find.text('4 times'), findsOneWidget);
+      expect(find.text('Opens today'), findsNothing);
+      expect(find.text('4 times'), findsNothing);
+      // The usage block is between the app name and the title.
+      final nameY = t.getCenter(find.text('Instagram')).dy;
+      final usageY = t.getCenter(find.byKey(const Key('statUsage'))).dy;
+      final titleY = t.getCenter(find.byKey(const Key('pauseTitle'))).dy;
+      expect(nameY < usageY && usageY < titleY, isTrue);
 
-      await show(t, req('quiet', opens: 1)); // iOS: no minutes
+      await show(
+        t,
+        req('quiet', opens: 1),
+      ); // iOS: no minutes, so no stats at all
       await t.pump(const Duration(milliseconds: 50));
       expect(find.text('Today\'s usage'), findsNothing);
-      expect(find.text('1 time'), findsOneWidget);
+      expect(find.text('1 time'), findsNothing);
 
       await show(
         t,
@@ -272,7 +281,6 @@ void main() {
         options: const PauseOptions(showStats: false),
       );
       await t.pump(const Duration(milliseconds: 50));
-      expect(find.text('Opens today'), findsNothing);
       expect(find.text('Today\'s usage'), findsNothing);
     },
   );
