@@ -245,3 +245,7 @@ the optional Accessibility "fast mode" is the known fix); iOS Swift still uncomp
 Update 2026-12-16 (photo size): tap the photo in Appearance to open it full screen; pinch to zoom, drag to
 move, or pick Fill / Fit / Stretch. Same settings on Android, Flutter and the Swift store. See
 TEST_REPORT 63-68.
+
+## 14. Speed and battery pass (2026-12-16)
+- The late pause is Android's UsageStats reporting floor (~200 ms after launch) plus our own poll/draw time, not Flutter. Fixes shipped: adaptive poll (100/200/400/800 ms), incremental event query, cached package lookups, activity launch after first frame, no entrance fade, poll loop stopped while the screen is off, Flutter UI auto-closes 45 s after backgrounding.
+- Still open: an optional Accessibility "fast mode" (event-driven, removes most of the remaining delay and all polling) needs the Accessibility permission, has Play-policy caveats and Android 17 Advanced Protection can revoke it, so it is not on by default. Real multi-hour battery measurement and Samsung battery-manager behaviour need a day of real-phone use.

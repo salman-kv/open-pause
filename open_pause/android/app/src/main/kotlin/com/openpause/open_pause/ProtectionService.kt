@@ -3,6 +3,7 @@ package com.openpause.open_pause
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -21,6 +22,11 @@ import android.util.Log
 /**
  * Foreground service: polls for foreground-app changes and shows the pause overlay
  * when a monitored app is opened (unless it is inside its "continue" grace window).
+ *
+ * Battery: the poll only runs while the screen is on (the loop is stopped completely, not just
+ * skipped, when it turns off), runs fast only where an app is about to be opened (the home
+ * screen), slows down when nothing has changed for a while or the phone is still locked, and
+ * answers "is this a real app?" from a cache.
  */
 class ProtectionService : Service() {
 
@@ -32,24 +38,53 @@ class ProtectionService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var thread: HandlerThread
     private lateinit var worker: Handler
-    private var screenOn = true
+    @Volatile private var screenOn = true
+    @Volatile private var locked = false
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val realAppCache = HashMap<String, Boolean>()
+    private var homePkg: String? = null
+    private var homePkgAt = 0L
     private val graceUntil = HashMap<String, Long>()
 
     private val pollRunnable = object : Runnable {
         override fun run() {
-            if (!running) return
-            if (screenOn) {
-                try { observer.poll() } catch (t: Throwable) { Log.w(TAG, "poll failed", t) }
-            }
-            worker.postDelayed(this, POLL_MS)
+            if (!running || !screenOn) return // screen off: the loop simply ends
+            try { observer.poll() } catch (t: Throwable) { Log.w(TAG, "poll failed", t) }
+            worker.postDelayed(this, nextDelay())
         }
+    }
+
+    /** How long to wait before the next poll. Fast where a launch is likely, slow when idle. */
+    private fun nextDelay(): Long {
+        if (locked) return LOCKED_MS
+        val fg = observer.lastForeground
+        if (fg != null && fg == homePackage()) return HOME_MS
+        val idle = System.currentTimeMillis() - observer.lastChangeAt
+        return if (idle > IDLE_AFTER_MS) IDLE_MS else NORMAL_MS
+    }
+
+    private fun startPolling() {
+        worker.removeCallbacks(pollRunnable)
+        worker.post(pollRunnable)
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { screenOn = false; main.post { overlay.dismiss() } }
-                Intent.ACTION_SCREEN_ON -> screenOn = true
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    worker.removeCallbacks(pollRunnable)
+                    main.post { overlay.dismiss() }
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    locked = keyguard?.isKeyguardLocked == true
+                    if (running) startPolling()
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    locked = false
+                    if (running && screenOn) startPolling()
+                }
             }
         }
     }
@@ -74,6 +109,7 @@ class ProtectionService : Service() {
         worker = Handler(thread.looper)
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         })
     }
 
@@ -89,8 +125,9 @@ class ProtectionService : Service() {
         if (!running) {
             running = true
             observer.reset()
-            // Prime lastForeground so the app currently on screen is not treated as "just opened".
-            worker.post(pollRunnable)
+            screenOn = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+            locked = keyguard?.isKeyguardLocked == true
+            if (screenOn) startPolling()
         }
         return START_STICKY
     }
@@ -124,11 +161,24 @@ class ProtectionService : Service() {
      */
     private fun isRealApp(pkg: String): Boolean {
         if (pkg == packageName) return true
-        if (packageManager.getLaunchIntentForPackage(pkg) != null) return true
-        val home = packageManager.resolveActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
-        )?.activityInfo?.packageName
-        return pkg == home
+        // Asking the package manager is a binder call; an app's answer does not change, so cache it.
+        realAppCache[pkg]?.let { return it }
+        val real = packageManager.getLaunchIntentForPackage(pkg) != null || pkg == homePackage()
+        if (realAppCache.size > 300) realAppCache.clear()
+        realAppCache[pkg] = real
+        return real
+    }
+
+    /** The package of the home launcher, looked up at most once every five minutes. */
+    private fun homePackage(): String? {
+        val now = System.currentTimeMillis()
+        if (homePkgAt == 0L || now - homePkgAt > 5 * 60_000L) {
+            homePkg = packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+            )?.activityInfo?.packageName
+            homePkgAt = now
+        }
+        return homePkg
     }
 
     private fun labelOf(pkg: String): String = try {
@@ -179,7 +229,12 @@ class ProtectionService : Service() {
         @Volatile var controller: OverlayController? = null
         private const val CHANNEL = "protection"
         private const val NOTIF_ID = 1
-        private const val POLL_MS = 250L
+        // Poll intervals (ms). Home screen is where apps get opened, so it is the fast one.
+        private const val HOME_MS = 100L
+        private const val NORMAL_MS = 200L
+        private const val IDLE_MS = 400L
+        private const val LOCKED_MS = 800L
+        private const val IDLE_AFTER_MS = 20_000L
         @Volatile var running = false
 
         fun start(c: Context) =

@@ -586,29 +586,6 @@ class BackdropView(private val ui: Ui) : View(ui.ctx) {
     }
 }
 
-/** A thin rounded progress bar (the pause countdown). */
-class ProgressStrip(private val ui: Ui) : View(ui.ctx) {
-    var progress = 0f
-        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
-
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(46, 255, 255, 255) }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val r = RectF()
-
-    fun setAccent(c: Int) { fill.color = lighten(c, 0.8f); invalidate() }
-
-    override fun onDraw(c: Canvas) {
-        val h = ui.dp(4).toFloat()
-        val top = (height - h) / 2f
-        r.set(0f, top, width.toFloat(), top + h)
-        c.drawRoundRect(r, h / 2f, h / 2f, track)
-        if (progress > 0f) {
-            r.set(0f, top, max(h, width * progress), top + h)
-            c.drawRoundRect(r, h / 2f, h / 2f, fill)
-        }
-    }
-}
-
 /**
  * The pause screen's buttons. SOLID is the near-white primary pill. GHOST is an outlined pill
  * that fills from left to right while the countdown runs and lights up when it can be used.

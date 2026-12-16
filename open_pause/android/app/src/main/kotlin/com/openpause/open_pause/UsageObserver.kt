@@ -7,9 +7,15 @@ import android.content.Context
 /**
  * Detects which app came to the foreground by polling UsageStatsManager.queryEvents.
  *
- * Android has no push callback for "app X was opened", so detection delay is bounded below
- * by the poll interval. [onForeground] is invoked with the package of the most recent
- * ACTIVITY_RESUMED event in each batch, the event timestamp, and when we noticed it.
+ * Android has no push callback for "app X was opened", so detection is a poll. The poll is kept
+ * as cheap as possible because it runs for as long as the screen is on:
+ *  - it only asks for events newer than the last one it handled (plus a tiny overlap), not a
+ *    fixed multi-second window every time;
+ *  - one [UsageEvents.Event] object is reused and nothing is allocated per event;
+ *  - duplicates are filtered with a small fixed ring, not a growing set of strings.
+ *
+ * [onForeground] is invoked with the package of the most recent ACTIVITY_RESUMED event in each
+ * batch, the event timestamp, and when we noticed it.
  */
 class UsageObserver(
     context: Context,
@@ -18,41 +24,81 @@ class UsageObserver(
     private val onForeground: (pkg: String, eventTs: Long, detectedAt: Long) -> Unit,
 ) {
     private val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-    private val seen = HashSet<String>()
+    private val event = UsageEvents.Event()
+
+    // The last few RESUMED events already handled (package + time), to ignore the overlap.
+    private val ringPkg = arrayOfNulls<String>(RING)
+    private val ringTs = LongArray(RING)
+    private var ringPos = 0
+
+    /** Newest event time (of any type) handled so far; the next query starts just before it. */
+    private var newestTs = 0L
 
     /** Package of the last RESUMED event we have processed. Used to ignore intra-app transitions. */
     var lastForeground: String? = null
         private set
 
+    /** When [lastForeground] last changed (wall clock), so callers can slow down when nothing happens. */
+    var lastChangeAt = 0L
+        private set
+
     fun poll() {
         val now = System.currentTimeMillis()
-        // Small overlapping window; duplicates are filtered with [seen].
-        val events = usm.queryEvents(now - WINDOW_MS, now + 500) ?: return
-        val e = UsageEvents.Event()
+        val from = if (newestTs == 0L) now - FIRST_WINDOW_MS
+        else maxOf(newestTs - OVERLAP_MS, now - MAX_WINDOW_MS)
+        val events = usm.queryEvents(from, now + 500) ?: return
         var latestPkg: String? = null
         var latestTs = 0L
+        var newest = newestTs
         while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
-            val key = "${e.packageName}|${e.timeStamp}"
-            if (!seen.add(key)) continue
-            if (!isRealApp(e.packageName)) continue
-            latestPkg = e.packageName
-            latestTs = e.timeStamp
+            events.getNextEvent(event)
+            val ts = event.timeStamp
+            if (ts > newest) newest = ts
+            if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+            val pkg = event.packageName ?: continue
+            if (handled(pkg, ts)) continue
+            remember(pkg, ts)
+            if (!isRealApp(pkg)) continue
+            latestPkg = pkg
+            latestTs = ts
         }
-        // prune
-        if (seen.size > 200) seen.clear()
+        newestTs = newest
 
         val pkg = latestPkg ?: return
         // Same app moving between its own activities is not a new "open".
         if (pkg == lastForeground) return
         lastForeground = pkg
+        lastChangeAt = now
         onForeground(pkg, latestTs, now)
     }
 
-    fun reset() { lastForeground = null; seen.clear() }
+    private fun handled(pkg: String, ts: Long): Boolean {
+        for (i in 0 until RING) if (ringTs[i] == ts && pkg == ringPkg[i]) return true
+        return false
+    }
+
+    private fun remember(pkg: String, ts: Long) {
+        ringPkg[ringPos] = pkg
+        ringTs[ringPos] = ts
+        ringPos = (ringPos + 1) % RING
+    }
+
+    fun reset() {
+        lastForeground = null
+        lastChangeAt = System.currentTimeMillis()
+        newestTs = 0L
+        ringPos = 0
+        java.util.Arrays.fill(ringPkg, null)
+        java.util.Arrays.fill(ringTs, 0L)
+    }
 
     companion object {
-        private const val WINDOW_MS = 2500L
+        /** On the very first poll: only an app resumed in the last couple of seconds counts. */
+        private const val FIRST_WINDOW_MS = 2500L
+        /** The next query starts this far before the newest event, to catch a late-reported one. */
+        private const val OVERLAP_MS = 400L
+        /** Never look further back than this (e.g. after a long screen-off). */
+        private const val MAX_WINDOW_MS = 10 * 60_000L
+        private const val RING = 16
     }
 }

@@ -277,20 +277,20 @@ void main() {
     },
   );
 
-  testWidgets('a progress bar fills while a timed style counts down', (
-    t,
-  ) async {
+  testWidgets('no extra bar on top: the Continue button itself shows the '
+      'countdown', (t) async {
     await show(t, req('quiet', seconds: 4));
-    double width() => t
-        .widget<FractionallySizedBox>(find.byKey(const Key('pauseProgress')))
-        .widthFactor!;
-    expect(width(), 0);
+    // Nothing like the old thin progress bar is on the screen...
+    expect(find.byKey(const Key('pauseProgress')), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    // ...the countdown is on the Continue button, which counts down and then unlocks.
+    expect(find.text('Continue in 4'), findsOneWidget);
     await t.pump(const Duration(seconds: 2));
     await t.pump(const Duration(seconds: 1));
-    expect(width(), closeTo(0.5, 0.3));
+    expect(find.text('Continue in 1'), findsOneWidget);
     await t.pump(const Duration(seconds: 2));
     await t.pump(const Duration(seconds: 1));
-    expect(width(), closeTo(1, 0.01));
+    expect(continueButton(t).onPressed, isNotNull);
   });
 
   testWidgets('a photo background shows a scrim with the chosen darkness', (

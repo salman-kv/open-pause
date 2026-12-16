@@ -286,7 +286,6 @@ class _PauseScreenState extends State<PauseScreen> {
     final minutes = r.minutesToday;
     return Column(
       children: [
-        if (_total > 0) _ProgressBar(fraction: (_total - _remaining) / _total),
         if (showStats) ...[
           const SizedBox(height: 14),
           Row(
@@ -466,41 +465,6 @@ class PauseBackground extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ProgressBar extends StatelessWidget {
-  const _ProgressBar({required this.fraction});
-  final double fraction;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(2),
-    child: SizedBox(
-      height: 4,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ColoredBox(color: Colors.white.withValues(alpha: 0.14)),
-          ),
-          Positioned.fill(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: fraction.clamp(0.0, 1.0)),
-              duration: const Duration(milliseconds: 900),
-              builder: (_, v, _) => Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  key: const Key('pauseProgress'),
-                  widthFactor: v,
-                  heightFactor: 1,
-                  child: const ColoredBox(color: Colors.white),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _Stat extends StatelessWidget {

@@ -34,7 +34,7 @@ import kotlin.math.min
 
 /**
  * The pause screen: a backdrop (gradient or the user's picture), a card with title, a swappable
- * middle part ([PauseModule]), a progress bar, today's stats, Go back and Continue.
+ * middle part ([PauseModule]), today's stats, Go back and Continue.
  *
  * The view tree is built once and re-used, so showing it is just one addView call (no inflation,
  * no Flutter engine start). It is first drawn as an overlay window (fast), then moved into
@@ -100,7 +100,6 @@ class OverlayController(
     private val title = ui.text(26f, Color.WHITE, bold = true)
     private val subtitle = ui.text(15f, Color.argb(170, 255, 255, 255))
     private val middle = FrameLayout(context)
-    private val progress = ProgressStrip(ui)
     private val usageLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
     private val usageValue = ui.text(16f, Color.WHITE, bold = true)
     private val opensLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
@@ -155,7 +154,6 @@ class OverlayController(
         card.addView(title, wrap(top = ui.dp(6)))
         card.addView(subtitle, wrap(top = ui.dp(6)))
         card.addView(middle, LinearLayout.LayoutParams(-1, ui.dp(260)).apply { topMargin = ui.dp(10) })
-        card.addView(progress, LinearLayout.LayoutParams(-1, ui.dp(14)).apply { topMargin = ui.dp(6) })
         card.addView(statsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(10) })
         card.addView(backBtn, btnParams(top = ui.dp(20)))
         card.addView(continueBtn, btnParams(top = ui.dp(10)))
@@ -200,7 +198,6 @@ class OverlayController(
         backdrop.setColors(colors.bgTop, colors.bg)
         applyBackgroundImage()
         ambient.setAccent(colors.accent)
-        progress.setAccent(colors.accent)
         backBtn.tone = colors.back
         backBtn.setTextColor(Color.rgb(12, 12, 16))
         continueBtn.tone = lighten(colors.accent, 0.55f)
@@ -235,12 +232,10 @@ class OverlayController(
         applyLayout(cardMode)
         val stats = config.showStats
         statsRow.visibility = if (stats) View.VISIBLE else View.GONE
-        progress.visibility = if (total > 0) View.VISIBLE else View.GONE
         if (stats) fillStats(pkg, timeCheck, opens, minutes)
 
         module.onShow(env)
         continueBtn.fraction = 0f
-        progress.progress = 0f
         renderCountdown()
         startProgress()
         playEntrance()
@@ -253,7 +248,6 @@ class OverlayController(
         // Second layer: banking apps can hide every overlay window (HIDE_OVERLAY_WINDOWS) but
         // cannot hide another app's activity, so move the pause into a full-screen activity.
         // The overlay stays as the fast first frame and as the fallback if this launch is refused.
-        startPauseActivity()
 
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
@@ -261,6 +255,8 @@ class OverlayController(
                 val now = System.currentTimeMillis()
                 Log.i(TAG, "LATENCY pkg=$pkg style=${module.id} os_event_to_first_frame_ms=${now - eventTs} " +
                     "detect_ms=${detectedAt - eventTs} addView_to_frame_ms=${now - addAt}")
+                // The activity launch is a binder call: do it after the first frame, not before.
+                main.post { if (active && showingFor == pkg) startPauseActivity() }
                 return true
             }
         })
@@ -305,7 +301,7 @@ class OverlayController(
     /** On short screens the card's middle part shrinks so everything still fits. */
     private fun adaptMiddle(rootHeight: Int) {
         if (rootHeight <= 0) return
-        val fixed = ui.dp(430) + insetTop + insetBottom
+        val fixed = ui.dp(410) + insetTop + insetBottom
         val h = (rootHeight - fixed).coerceIn(ui.dp(170), ui.dp(280))
         if (h != middleHeight) {
             middleHeight = h
@@ -317,19 +313,11 @@ class OverlayController(
         }
     }
 
+    /** The card is there on the very first frame: speed matters more than a fade here. */
     private fun playEntrance() {
-        if (ui.reduceMotion) { card.alpha = 1f; card.translationY = 0f; return }
         card.animate().cancel()
-        card.alpha = 0f
-        card.translationY = ui.dp(22).toFloat()
-        card.animate().alpha(1f).translationY(0f).setDuration(420)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
-        ui.enter(appLabel, 40, 6, 360)
-        ui.enter(title, 80, 8, 380)
-        if (subtitle.visibility == View.VISIBLE) ui.enter(subtitle, 120, 8, 380)
-        ui.enter(statsRow, 220, 8, 380)
-        ui.enter(backBtn, 260, 10, 380)
-        ui.enter(continueBtn, 300, 10, 380)
+        card.alpha = 1f
+        card.translationY = 0f
     }
 
     // ------------------------------------------------------------------ background picture
@@ -438,7 +426,7 @@ class OverlayController(
 
     // ------------------------------------------------------------------ progress
 
-    /** Smoothly fills the progress bar and the Continue button over the remaining countdown. */
+    /** Smoothly fills the Continue button over the remaining countdown. */
     private fun startProgress() {
         progressAnim?.cancel()
         if (total <= 0 || remaining <= 0) return
@@ -449,7 +437,6 @@ class OverlayController(
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val f = it.animatedValue as Float
-                progress.progress = f
                 continueBtn.fraction = f
             }
             start()
@@ -551,7 +538,6 @@ class OverlayController(
         module.onTick(remaining)
         if (ui.reduceMotion && total > 0) {
             val f = (total - remaining) / total.toFloat()
-            progress.progress = f
             continueBtn.fraction = f
         }
         if (remaining > 0) {
