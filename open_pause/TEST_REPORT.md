@@ -140,3 +140,10 @@ Breakdown: detection delay (poll) 4–171 ms; drawing the pre-built overlay 9–
     appear, and none repeats back to back.
 46. Not tested: Samsung phone (not connected), light pause backgrounds (only dark ones exist),
     TalkBack labels, large fonts, and all the iOS Swift (still uncompiled).
+### Real device re-run after the UI redesign (Samsung SM-E066B, Android 17, 2026-12-16)
+
+47. **New UI on the phone.** Home, Styles and Appearance render correctly at 720x1600. Selecting Box breathing, Quiet countdown and Hold to continue saved `pauseStyles=breathing,box,quiet,hold`. Purple accent saved as `accentColor=-8627009` and the background as `tinted`. The whole app re-themed.
+48. **Native pause uses the theme.** AlfaPay UAT showed Hold to continue and Box breathing with the purple accent, a dark purple-tinted background and a light-purple Go back button. Chrome is not a selected app and showed no pause, as expected.
+49. **Random mix and speed.** Eight cold launches (force-stopped each time) gave: hold, breathing, box, quiet, hold, quiet, box, breathing. All four styles appeared and none repeated back to back. Five warm launches gave: hold, box, breathing, hold, box. First frame after the OS event: cold 689-1206 ms (detection 509-1079 ms), warm 264-360 ms (detection 96-195 ms). The cold-start delay is the known open issue; the Accessibility fast mode is not built.
+   - After the runs the launcher held focus; the only PauseActivity reference left was a finished transition record, not a visible screen.
+   - Not tested here: light pause backgrounds, TalkBack, large fonts, battery drain, intent style.
