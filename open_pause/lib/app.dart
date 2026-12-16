@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/state/app_controller.dart';
+import 'core/theme/palette.dart';
 import 'features/home/home_screen.dart';
 import 'features/pause/pause_screen.dart';
 
@@ -12,7 +13,8 @@ class OpenPauseApp extends StatefulWidget {
   State<OpenPauseApp> createState() => _OpenPauseAppState();
 }
 
-class _OpenPauseAppState extends State<OpenPauseApp> with WidgetsBindingObserver {
+class _OpenPauseAppState extends State<OpenPauseApp>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
@@ -38,30 +40,51 @@ class _OpenPauseAppState extends State<OpenPauseApp> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF3E7CB1);
+    // Rebuild the whole app when the user changes theme, accent or pause colours.
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) => _app(),
+    );
+  }
+
+  Widget _app() {
+    final cfg = widget.controller.config;
+    final seed = Color((cfg?.accentColor ?? 0xFF3E7CB1) | 0xFF000000);
+    final palette = PausePalette.from(
+      accent: cfg?.accentColor ?? 0xFF3E7CB1,
+      background: cfg?.pauseBackground ?? 'navy',
+    );
     return MaterialApp(
       title: 'Open Pause',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
-      darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark, useMaterial3: true),
+      theme: buildTheme(seed, Brightness.light),
+      darkTheme: buildTheme(seed, Brightness.dark),
+      themeMode: themeModeFrom(cfg?.themeMode ?? 'system'),
       home: HomeScreen(controller: widget.controller),
       // A pending pause (iOS) covers whatever screen is open, like the Android overlay does.
       builder: (context, child) => ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) {
           final p = widget.controller.pendingPause;
-          return Stack(children: [
-            child ?? const SizedBox.shrink(),
-            if (p != null)
-              Positioned.fill(
-                child: PauseScreen(
-                  key: ValueKey('pause_${p.pkg}'),
-                  request: p,
-                  onGoBack: () => widget.controller.finishPause(continued: false),
-                  onContinue: (r) => widget.controller.finishPause(continued: true, reason: r),
+          return Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              if (p != null)
+                Positioned.fill(
+                  child: PauseScreen(
+                    key: ValueKey('pause_${p.pkg}'),
+                    request: p,
+                    palette: palette,
+                    onGoBack: () =>
+                        widget.controller.finishPause(continued: false),
+                    onContinue: (r) => widget.controller.finishPause(
+                      continued: true,
+                      reason: r,
+                    ),
+                  ),
                 ),
-              ),
-          ]);
+            ],
+          );
         },
       ),
     );

@@ -7,7 +7,8 @@ import '../platform/pause_platform_service.dart';
 class AppController extends ChangeNotifier {
   /// [pollPendingPause] defaults to "only on iOS", where the Shortcuts App Intent queues pauses.
   AppController(this._platform, {bool? pollPendingPause})
-      : _pollPendingPause = pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS;
+    : _pollPendingPause =
+          pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS;
 
   final PausePlatformService _platform;
   final bool _pollPendingPause;
@@ -36,7 +37,10 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       await _platform.completePause(
-          pkg: p.pkg, outcome: continued ? 'continued' : 'wentBack', reason: reason);
+        pkg: p.pkg,
+        outcome: continued ? 'continued' : 'wentBack',
+        reason: reason,
+      );
     } on PlatformException catch (e) {
       error = e.message;
     }
@@ -118,6 +122,40 @@ class AppController extends ChangeNotifier {
 
   Future<void> setPauseStyle(String style) async {
     config = await _platform.saveConfig(pauseStyle: style);
+    notifyListeners();
+  }
+
+  /// Pick the styles to rotate through. At least one stays selected.
+  Future<void> setPauseStyles(List<String> styles) async {
+    if (styles.isEmpty) return;
+    config = await _platform.saveConfig(pauseStyles: styles);
+    notifyListeners();
+  }
+
+  /// Adds or removes one style; the last remaining style cannot be removed.
+  Future<void> toggleStyle(String id) async {
+    final now = [...?config?.pauseStyles];
+    if (now.contains(id)) {
+      if (now.length == 1) return;
+      now.remove(id);
+    } else {
+      now.add(id);
+    }
+    await setPauseStyles(now);
+  }
+
+  Future<void> setAccent(int argb) async {
+    config = await _platform.saveConfig(accentColor: argb);
+    notifyListeners();
+  }
+
+  Future<void> setPauseBackground(String bg) async {
+    config = await _platform.saveConfig(pauseBackground: bg);
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    config = await _platform.saveConfig(themeMode: mode);
     notifyListeners();
   }
 

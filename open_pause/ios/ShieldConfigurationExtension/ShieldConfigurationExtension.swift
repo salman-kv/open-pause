@@ -42,7 +42,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let opens = key.map { store.countToday($0, "SHOWN") + 1 } ?? 1
         if let key { store.record(key, "SHOWN") }
 
-        let copy = ShieldCopy.make(style: store.pauseStyle, appName: name,
+        let copy = ShieldCopy.make(style: store.pickStyle(), appName: name,
                                    alternative: store.alternativeText, opensToday: opens)
         return ShieldConfiguration(
             backgroundBlurStyle: .systemChromeMaterialDark,

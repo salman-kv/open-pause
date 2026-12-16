@@ -113,7 +113,7 @@ class ProtectionService : Service() {
         if (overlay.showingFor == pkg) return
         if (!Settings.canDrawOverlays(this)) return
         events.record(pkg, PauseEventType.SHOWN)
-        overlay.show(pkg, labelOf(pkg), config.pauseSeconds, config.pauseStyle, eventTs, detectedAt)
+        overlay.show(pkg, labelOf(pkg), config.pauseSeconds, config.pickStyle(), eventTs, detectedAt)
     }
 
     /**

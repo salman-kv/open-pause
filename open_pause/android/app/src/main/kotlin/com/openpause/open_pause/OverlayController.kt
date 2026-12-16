@@ -116,6 +116,11 @@ class OverlayController(
         if (active) detach()
         showingFor = pkg
 
+        val colors = config.pauseColors()
+        ui.accent = colors.accent
+        root.setBackgroundColor(colors.bg)
+        ui.styleButton(backBtn, colors.back, colors.bg)
+
         module = modules[style] ?: modules.getValue("breathing")
         remaining = module.waitSeconds(seconds)
         appLabel.text = label

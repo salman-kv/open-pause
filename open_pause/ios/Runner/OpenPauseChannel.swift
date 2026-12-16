@@ -63,7 +63,11 @@ final class OpenPauseChannel {
             if let m = args["monitored"] as? [String] { store.monitored = Set(m) }
             if let v = args["pauseSeconds"] as? Int { store.pauseSeconds = v }
             if let v = args["graceSeconds"] as? Int { store.graceSeconds = v }
-            if let v = args["pauseStyle"] as? String { store.pauseStyle = v }
+            if let v = args["pauseStyle"] as? String { store.pauseStyles = [v] }
+            if let v = args["pauseStyles"] as? [String] { store.pauseStyles = v }
+            if let v = args["accentColor"] as? Int { store.accentColor = v }
+            if let v = args["pauseBackground"] as? String { store.pauseBackground = v }
+            if let v = args["themeMode"] as? String { store.themeMode = v }
             if let v = args["alternativeText"] as? String { store.alternativeText = v }
             applyShield()  // shield text depends on style/alternative
             result(configMap())
@@ -131,6 +135,10 @@ final class OpenPauseChannel {
             "graceSeconds": store.graceSeconds,
             "protectionEnabled": store.protectionEnabled,
             "pauseStyle": store.pauseStyle,
+            "pauseStyles": store.pauseStyles,
+            "accentColor": store.accentColor,
+            "pauseBackground": store.pauseBackground,
+            "themeMode": store.themeMode,
             "alternativeText": store.alternativeText,
             "screenTimeSelected": store.selectionCount(),
         ]

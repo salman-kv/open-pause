@@ -199,3 +199,12 @@ three Screen Time extensions) and the Flutter side (`PauseScreen` with all 8 sty
 screen, `getPendingPause` / `completePause` / `pickApps`). Dart is covered by widget tests
 (`test/pause_screen_test.dart`). Mac setup and the spike checklist are in
 `open_pause/ios/IOS_SETUP.md`.
+
+## 12. UI redesign and customization (2026-12-15)
+
+Done: bottom tabs (Home, Styles, Appearance); Styles are multi-select with a random mix (never
+the same twice in a row) and a preview per style; Appearance has theme mode, 10 accent colours
+plus a custom hue slider, and three pause-screen backgrounds (navy, tinted, black) with a live
+preview. The accent and background also colour the native Android pause screen. Swift store and
+channel carry the same settings (uncompiled). Ideas not built: per-app styles, light pause
+screens, custom backgrounds or images, fonts.

@@ -94,7 +94,7 @@ struct PauseBeforeOpeningIntent: AppIntent {
             "pkg": key,
             "label": app.label,
             "scheme": app.scheme ?? (customScheme ?? ""),
-            "style": store.pauseStyle,
+            "style": store.pickStyle(),
             "seconds": store.pauseSeconds,
             "alternative": store.alternativeText,
             "opensToday": store.countToday(key, "SHOWN"),

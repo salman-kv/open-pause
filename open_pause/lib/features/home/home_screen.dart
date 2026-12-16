@@ -1,14 +1,74 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
 import '../apps/apps_screen.dart';
+import '../appearance/appearance_tab.dart';
 import '../permissions/permissions_screen.dart';
+import '../styles/style_catalog.dart';
+import '../styles/styles_tab.dart';
 
-class HomeScreen extends StatelessWidget {
+export '../styles/style_catalog.dart' show pauseStyles;
+
+/// The app shell: Home, Styles and Appearance tabs.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
   final AppController controller;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = <Widget>[
+      HomeTab(
+        controller: widget.controller,
+        onOpenStyles: () => setState(() => _tab = 1),
+      ),
+      StylesTab(controller: widget.controller),
+      AppearanceTab(controller: widget.controller),
+    ];
+    return Scaffold(
+      body: IndexedStack(index: _tab, children: tabs),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            key: Key('tab_home'),
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            key: Key('tab_styles'),
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome),
+            label: 'Styles',
+          ),
+          NavigationDestination(
+            key: Key('tab_appearance'),
+            icon: Icon(Icons.palette_outlined),
+            selectedIcon: Icon(Icons.palette),
+            label: 'Appearance',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class HomeTab extends StatelessWidget {
+  const HomeTab({
+    super.key,
+    required this.controller,
+    required this.onOpenStyles,
+  });
+  final AppController controller;
+  final VoidCallback onOpenStyles;
 
   @override
   Widget build(BuildContext context) {
@@ -18,51 +78,111 @@ class HomeScreen extends StatelessWidget {
         final perms = controller.permissions;
         final cfg = controller.config;
         final ready = perms?.requiredGranted ?? false;
-        final selected = (cfg?.monitored.length ?? 0) + (cfg?.screenTimeSelected ?? 0);
+        final selected =
+            (cfg?.monitored.length ?? 0) + (cfg?.screenTimeSelected ?? 0);
+        final scheme = Theme.of(context).colorScheme;
+        final text = Theme.of(context).textTheme;
 
-        return Scaffold(
-          appBar: AppBar(title: const Text('Open Pause')),
-          body: RefreshIndicator(
+        return SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
             onRefresh: controller.refresh,
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.pause_rounded, color: scheme.onPrimary),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Open Pause',
+                      style: text.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
                 if (controller.error != null)
-                  Card(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    child: ListTile(
-                      leading: const Icon(Icons.info_outline),
-                      title: Text(controller.error!),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Card(
+                      color: scheme.errorContainer,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.info_outline,
+                          color: scheme.onErrorContainer,
+                        ),
+                        title: Text(
+                          controller.error!,
+                          style: TextStyle(color: scheme.onErrorContainer),
+                        ),
+                      ),
                     ),
                   ),
-                _StatusCard(controller: controller, ready: ready, selected: selected),
-                const SizedBox(height: 12),
+                _Hero(controller: controller, ready: ready, selected: selected),
+                const SizedBox(height: 16),
+                _StatsRow(controller: controller),
+                const SizedBox(height: 16),
                 if (!ready)
-                  _NavCard(
-                    icon: Icons.shield_outlined,
-                    title: 'Allow permissions',
-                    subtitle: 'Two permissions are needed before protection can start.',
-                    onTap: () => _open(context, PermissionsScreen(controller: controller)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _NavCard(
+                      icon: Icons.shield_outlined,
+                      title: 'Allow permissions',
+                      subtitle:
+                          'Two permissions are needed before protection can start.',
+                      highlight: true,
+                      onTap: () => _open(
+                        context,
+                        PermissionsScreen(controller: controller),
+                      ),
+                    ),
                   ),
                 _NavCard(
-                  icon: Icons.apps,
+                  icon: Icons.apps_rounded,
                   title: 'Apps to pause',
-                  subtitle: selected == 0 ? 'None chosen yet' : '$selected selected',
-                  onTap: () => _open(context, AppsScreen(controller: controller)),
+                  subtitle: selected == 0
+                      ? 'None chosen yet'
+                      : '$selected selected',
+                  onTap: () =>
+                      _open(context, AppsScreen(controller: controller)),
                 ),
-                if (ready)
+                const SizedBox(height: 12),
+                _NavCard(
+                  icon: (cfg?.pauseStyles.length ?? 1) > 1
+                      ? Icons.shuffle_rounded
+                      : styleById(cfg?.pauseStyle ?? 'breathing').icon,
+                  title: (cfg?.pauseStyles.length ?? 1) > 1
+                      ? 'Random mix'
+                      : 'Pause style',
+                  subtitle: _styleSummary(
+                    cfg?.pauseStyles ?? const ['breathing'],
+                  ),
+                  onTap: onOpenStyles,
+                ),
+                if (ready) ...[
+                  const SizedBox(height: 12),
                   _NavCard(
                     icon: Icons.verified_user_outlined,
                     title: 'Permissions & diagnostics',
                     subtitle: perms!.batteryUnrestricted
                         ? 'All good'
                         : 'Tip: allow unrestricted battery use for reliability',
-                    onTap: () => _open(context, PermissionsScreen(controller: controller)),
+                    onTap: () => _open(
+                      context,
+                      PermissionsScreen(controller: controller),
+                    ),
                   ),
-                const SizedBox(height: 8),
-                _PauseSettings(controller: controller),
-                const SizedBox(height: 12),
-                _StatsCard(controller: controller),
+                ],
               ],
             ),
           ),
@@ -71,227 +191,204 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  static String _styleSummary(List<String> ids) {
+    if (ids.length == 1) return styleById(ids.first).label;
+    final names = [for (final i in ids.take(3)) styleById(i).label];
+    final more = ids.length > 3 ? ' +${ids.length - 3}' : '';
+    return '${names.join(', ')}$more';
+  }
+
   void _open(BuildContext c, Widget w) =>
       Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => w));
 }
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.controller, required this.ready, required this.selected});
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.controller,
+    required this.ready,
+    required this.selected,
+  });
   final AppController controller;
   final bool ready;
   final int selected;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final on = controller.protectionRunning;
     final canEnable = ready && selected > 0;
     final subtitle = on
         ? 'Pausing $selected app(s) when you open them'
         : !ready
-            ? 'Permissions needed'
-            : selected == 0
-                ? 'Choose at least one app'
-                : 'Tap to start';
-    return Card(
-      child: SwitchListTile(
-        key: const Key('protectionSwitch'),
-        title: Text(on ? 'Protection is on' : 'Protection is off',
-            style: Theme.of(context).textTheme.titleMedium),
-        subtitle: Text(subtitle),
-        value: on,
-        onChanged: (on || canEnable) ? controller.setProtection : null,
+        ? 'Permissions needed'
+        : selected == 0
+        ? 'Choose at least one app'
+        : 'Switch on to start';
+    final fg = on ? scheme.onPrimary : scheme.onSurface;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 260),
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        gradient: on
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.primary,
+                  Color.lerp(scheme.primary, scheme.tertiary, 0.6)!,
+                ],
+              )
+            : null,
+        color: on ? null : scheme.surfaceContainerHigh,
       ),
-    );
-  }
-}
-
-class _NavCard extends StatelessWidget {
-  const _NavCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: ListTile(
-          leading: Icon(icon),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onTap,
-        ),
-      );
-}
-
-/// Pause style ids (must match PauseStyles in Storage.kt) and their chip labels.
-const pauseStyles = <(String, String)>[
-  ('breathing', 'Breathing'),
-  ('box', 'Box breathing'),
-  ('quiet', 'Quiet countdown'),
-  ('intent', 'Ask my intent'),
-  ('timecheck', 'Time check'),
-  ('hold', 'Hold to continue'),
-  ('quote', 'Quote'),
-  ('alternative', 'My alternative'),
-];
-
-const pauseStyleHelp = <String, String>{
-  'breathing': 'A slow breathing circle while the countdown runs.',
-  'box': 'Breathe in, hold, out, hold: four seconds each.',
-  'quiet': 'Just a number counting down.',
-  'intent': 'Pick why you are opening the app before you can continue.',
-  'timecheck': 'Shows how often and how long you used the app today.',
-  'hold': 'Press and hold a circle for 3 seconds. No waiting.',
-  'quote': 'A short thought, different each time.',
-  'alternative': 'Shows your own "do this instead" line.',
-};
-
-class _AlternativeField extends StatefulWidget {
-  const _AlternativeField({required this.initial, required this.onChanged});
-  final String initial;
-  final Future<void> Function(String) onChanged;
-
-  @override
-  State<_AlternativeField> createState() => _AlternativeFieldState();
-}
-
-class _AlternativeFieldState extends State<_AlternativeField> {
-  late final TextEditingController _text = TextEditingController(text: widget.initial);
-  Timer? _debounce;
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _changed(String v) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () => widget.onChanged(v));
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: TextField(
-          key: const Key('alternativeField'),
-          controller: _text,
-          maxLength: 140,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'What should I do instead?',
-            border: OutlineInputBorder(),
-          ),
-          onChanged: _changed,
-        ),
-      );
-}
-
-class _PauseSettings extends StatelessWidget {
-  const _PauseSettings({required this.controller});
-  final AppController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final cfg = controller.config;
-    if (cfg == null) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Pause style', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, children: [
-              for (final s in pauseStyles)
-                ChoiceChip(
-                  key: Key('style_${s.$1}'),
-                  label: Text(s.$2),
-                  selected: cfg.pauseStyle == s.$1,
-                  onSelected: (_) => controller.setPauseStyle(s.$1),
-                ),
-            ]),
-            const SizedBox(height: 4),
-            Text(
-              pauseStyleHelp[cfg.pauseStyle] ?? '',
-              style: Theme.of(context).textTheme.bodySmall,
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fg.withValues(alpha: 0.15),
             ),
-            if (cfg.pauseStyle == 'alternative')
-              _AlternativeField(
-                initial: cfg.alternativeText,
-                onChanged: controller.setAlternativeText,
-              ),
-            const SizedBox(height: 16),
-            Text('Pause length', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, children: [
-              for (final s in const [5, 10, 15, 30])
-                ChoiceChip(
-                  key: Key('pause_$s'),
-                  label: Text('${s}s'),
-                  selected: cfg.pauseSeconds == s,
-                  onSelected: (_) => controller.setPauseSeconds(s),
+            child: Icon(
+              on
+                  ? Icons.self_improvement_rounded
+                  : Icons.pause_circle_outline_rounded,
+              color: fg,
+              size: 30,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  on ? 'Protection is on' : 'Protection is off',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: fg,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-            ]),
-            const SizedBox(height: 16),
-            Text('After you continue, don\'t ask again for',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, children: [
-              for (final s in const [30, 60, 300, 900])
-                ChoiceChip(
-                  key: Key('grace_$s'),
-                  label: Text(s < 60 ? '${s}s' : '${s ~/ 60} min'),
-                  selected: cfg.graceSeconds == s,
-                  onSelected: (_) => controller.setGraceSeconds(s),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: fg.withValues(alpha: 0.85),
+                  ),
                 ),
-            ]),
-          ],
-        ),
+              ],
+            ),
+          ),
+          Switch(
+            key: const Key('protectionSwitch'),
+            value: on,
+            onChanged: (on || canEnable) ? controller.setProtection : null,
+          ),
+        ],
       ),
     );
   }
 }
 
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.controller});
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({required this.controller});
   final AppController controller;
 
   @override
   Widget build(BuildContext context) {
     final s = controller.stats;
-    Widget cell(String label, int v) => Expanded(
-          child: Column(children: [
-            Text('$v', style: Theme.of(context).textTheme.headlineMedium),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Today', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            Row(children: [
-              cell('pauses', s.shown),
-              cell('went back', s.wentBack),
-              cell('continued', s.continued),
-            ]),
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: controller.clearData,
-                child: const Text('Delete history'),
+    Widget tile(String label, int v, IconData icon) => Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+          child: Column(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: Theme.of(context).colorScheme.primary,
               ),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                '$v',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Today',
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            tile('pauses', s.shown, Icons.pause_rounded),
+            const SizedBox(width: 10),
+            tile('went back', s.wentBack, Icons.undo_rounded),
+            const SizedBox(width: 10),
+            tile('continued', s.continued, Icons.arrow_forward_rounded),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _NavCard extends StatelessWidget {
+  const _NavCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlight = false,
+  });
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: highlight ? scheme.tertiaryContainer : null,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: highlight
+                ? scheme.onTertiaryContainer.withValues(alpha: 0.12)
+                : scheme.primaryContainer,
+          ),
+          child: Icon(
+            icon,
+            color: highlight
+                ? scheme.onTertiaryContainer
+                : scheme.onPrimaryContainer,
+          ),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
       ),
     );
   }

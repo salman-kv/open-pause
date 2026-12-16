@@ -22,7 +22,7 @@ class PauseActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bg = Color.parseColor("#0F1B2D")
+        val bg = ConfigStore(this).pauseColors().bg
         window.setBackgroundDrawable(ColorDrawable(bg))
         window.statusBarColor = bg
         window.navigationBarColor = bg

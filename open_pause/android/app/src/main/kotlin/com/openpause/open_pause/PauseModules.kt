@@ -49,10 +49,12 @@ class Ui(val ctx: Context) {
         shape = GradientDrawable.OVAL; setColor(color); this.alpha = alpha
     }
 
+    /** The user's accent colour; set by [OverlayController] before each pause is shown. */
+    var accent: Int = Color.parseColor("#3E7CB1")
+
     companion object {
         val SOFT_WHITE = Color.argb(190, 255, 255, 255)
         val FAINT_WHITE = Color.argb(40, 255, 255, 255)
-        val BLUE = Color.parseColor("#3E7CB1")
     }
 }
 
@@ -105,7 +107,7 @@ object PauseModules {
 
 class BreathingModule(private val ui: Ui) : PauseModule {
     override val id = "breathing"
-    private val circle = View(ui.ctx).apply { background = ui.dot(Ui.BLUE) }
+    private val circle = View(ui.ctx).apply { background = ui.dot(ui.accent) }
     private val number = ui.text(54f, Color.WHITE, bold = true)
     private val hint = ui.text(15f, Ui.SOFT_WHITE)
     private val root = FrameLayout(ui.ctx).apply {
@@ -129,7 +131,10 @@ class BreathingModule(private val ui: Ui) : PauseModule {
 
     override fun title(env: PauseEnv) = "Take a moment"
     override fun view(): View = root
-    override fun onShow(env: PauseEnv) { hint.text = "Breathe in"; anim.start() }
+    override fun onShow(env: PauseEnv) {
+        circle.background = ui.dot(ui.accent)
+        hint.text = "Breathe in"; anim.start()
+    }
     override fun onTick(remaining: Int) { number.text = if (remaining > 0) remaining.toString() else "" }
     override fun onHide() { anim.cancel() }
 }
@@ -171,7 +176,7 @@ class IntentModule(private val ui: Ui) : PauseModule {
     }
 
     private fun paint() = buttons.forEachIndexed { i, b ->
-        if (reasons[i] == chosen) ui.styleButton(b, Ui.BLUE, Color.WHITE)
+        if (reasons[i] == chosen) ui.styleButton(b, ui.accent, Color.WHITE)
         else ui.styleButton(b, Ui.FAINT_WHITE, Color.WHITE)
     }
 
@@ -186,11 +191,10 @@ class IntentModule(private val ui: Ui) : PauseModule {
 /** In 4 s, hold 4 s, out 4 s, hold 4 s, shown as a growing and shrinking rounded square. */
 class BoxBreathingModule(private val ui: Ui) : PauseModule {
     override val id = "box"
-    private val box = View(ui.ctx).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = ui.dp(28).toFloat(); setColor(Ui.BLUE); alpha = 200
-        }
+    private fun boxShape() = GradientDrawable().apply {
+        cornerRadius = ui.dp(28).toFloat(); setColor(ui.accent); alpha = 200
     }
+    private val box = View(ui.ctx).apply { background = boxShape() }
     private val phase = ui.text(22f, Color.WHITE, bold = true)
     private val secs = ui.text(44f, Color.WHITE, bold = true)
     private val root = FrameLayout(ui.ctx).apply {
@@ -226,7 +230,7 @@ class BoxBreathingModule(private val ui: Ui) : PauseModule {
 
     override fun title(env: PauseEnv) = "Box breathing"
     override fun view(): View = root
-    override fun onShow(env: PauseEnv) { anim.start() }
+    override fun onShow(env: PauseEnv) { box.background = boxShape(); anim.start() }
     override fun onHide() { anim.cancel() }
 }
 
@@ -266,8 +270,8 @@ class HoldModule(private val ui: Ui) : PauseModule {
         private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = ui.dp(10).toFloat(); color = Ui.FAINT_WHITE
         }
-        private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = ui.dp(10).toFloat(); color = Ui.BLUE
+        val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = ui.dp(10).toFloat(); color = ui.accent
             strokeCap = Paint.Cap.ROUND
         }
         private val r = RectF()
@@ -319,6 +323,7 @@ class HoldModule(private val ui: Ui) : PauseModule {
     override fun title(env: PauseEnv) = "Hold to continue"
     override fun view(): View = root
     override fun onShow(env: PauseEnv) {
+        ring.arc.color = ui.accent
         done = false; progress = 0f; ring.invalidate()
         changed = env.changed
         label.text = "Press and hold"

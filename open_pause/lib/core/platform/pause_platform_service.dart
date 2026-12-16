@@ -19,19 +19,24 @@ class PermissionStatus {
 
   /// Minimum needed for protection to work. On iOS nothing is required up front: the Shortcuts
   /// route needs no permission and Screen Time access is asked for when the shield is used.
-  bool get requiredGranted =>
-      defaultTargetPlatform == TargetPlatform.iOS ? true : usageAccess && overlay;
+  bool get requiredGranted => defaultTargetPlatform == TargetPlatform.iOS
+      ? true
+      : usageAccess && overlay;
 
   factory PermissionStatus.fromMap(Map<dynamic, dynamic> m) => PermissionStatus(
-        usageAccess: m['usageAccess'] == true,
-        overlay: m['overlay'] == true,
-        notifications: m['notifications'] == true,
-        batteryUnrestricted: m['batteryUnrestricted'] == true,
-      );
+    usageAccess: m['usageAccess'] == true,
+    overlay: m['overlay'] == true,
+    notifications: m['notifications'] == true,
+    batteryUnrestricted: m['batteryUnrestricted'] == true,
+  );
 }
 
 class InstalledApp {
-  const InstalledApp({required this.package, required this.label, required this.icon});
+  const InstalledApp({
+    required this.package,
+    required this.label,
+    required this.icon,
+  });
   final String package;
   final String label;
   final Uint8List icon;
@@ -46,7 +51,23 @@ class PauseConfig {
     this.pauseStyle = 'breathing',
     this.alternativeText = '',
     this.screenTimeSelected = 0,
+    this.pauseStyles = const ['breathing'],
+    this.accentColor = 0xFF3E7CB1,
+    this.pauseBackground = 'navy',
+    this.themeMode = 'system',
   });
+
+  /// Styles to rotate through. More than one means a random one on each pause.
+  final List<String> pauseStyles;
+
+  /// Accent colour as an ARGB int, used by the app and the pause screen.
+  final int accentColor;
+
+  /// Pause screen background: navy, tinted or black.
+  final String pauseBackground;
+
+  /// App theme: system, light or dark.
+  final String themeMode;
 
   /// iOS only: how many apps/categories were picked with Apple's Screen Time picker.
   final int screenTimeSelected;
@@ -64,14 +85,21 @@ class PauseConfig {
   final String alternativeText;
 
   factory PauseConfig.fromMap(Map<dynamic, dynamic> m) => PauseConfig(
-        monitored: ((m['monitored'] as List?) ?? const []).cast<String>().toSet(),
-        pauseSeconds: (m['pauseSeconds'] as int?) ?? 10,
-        graceSeconds: (m['graceSeconds'] as int?) ?? 60,
-        protectionEnabled: m['protectionEnabled'] == true,
-        pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
-        alternativeText: (m['alternativeText'] as String?) ?? '',
-        screenTimeSelected: (m['screenTimeSelected'] as int?) ?? 0,
-      );
+    monitored: ((m['monitored'] as List?) ?? const []).cast<String>().toSet(),
+    pauseSeconds: (m['pauseSeconds'] as int?) ?? 10,
+    graceSeconds: (m['graceSeconds'] as int?) ?? 60,
+    protectionEnabled: m['protectionEnabled'] == true,
+    pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
+    alternativeText: (m['alternativeText'] as String?) ?? '',
+    screenTimeSelected: (m['screenTimeSelected'] as int?) ?? 0,
+    pauseStyles: (() {
+      final l = ((m['pauseStyles'] as List?) ?? const []).cast<String>();
+      return l.isEmpty ? [(m['pauseStyle'] as String?) ?? 'breathing'] : l;
+    })(),
+    accentColor: ((m['accentColor'] as num?)?.toInt() ?? 0xFF3E7CB1) & 0xFFFFFFFF,
+    pauseBackground: (m['pauseBackground'] as String?) ?? 'navy',
+    themeMode: (m['themeMode'] as String?) ?? 'system',
+  );
 }
 
 /// iOS: a pause that the Shortcuts App Intent asked our app to show.
@@ -94,26 +122,30 @@ class PauseRequest {
   final int opensToday;
 
   factory PauseRequest.fromMap(Map<dynamic, dynamic> m) => PauseRequest(
-        pkg: (m['pkg'] as String?) ?? '',
-        label: (m['label'] as String?) ?? 'the app',
-        style: (m['style'] as String?) ?? 'breathing',
-        seconds: (m['seconds'] as int?) ?? 10,
-        alternative: (m['alternative'] as String?) ?? '',
-        opensToday: (m['opensToday'] as int?) ?? 1,
-      );
+    pkg: (m['pkg'] as String?) ?? '',
+    label: (m['label'] as String?) ?? 'the app',
+    style: (m['style'] as String?) ?? 'breathing',
+    seconds: (m['seconds'] as int?) ?? 10,
+    alternative: (m['alternative'] as String?) ?? '',
+    opensToday: (m['opensToday'] as int?) ?? 1,
+  );
 }
 
 class TodayStats {
-  const TodayStats({required this.shown, required this.continued, required this.wentBack});
+  const TodayStats({
+    required this.shown,
+    required this.continued,
+    required this.wentBack,
+  });
   final int shown;
   final int continued;
   final int wentBack;
 
   factory TodayStats.fromMap(Map<dynamic, dynamic> m) => TodayStats(
-        shown: (m['shown'] as int?) ?? 0,
-        continued: (m['continued'] as int?) ?? 0,
-        wentBack: (m['wentBack'] as int?) ?? 0,
-      );
+    shown: (m['shown'] as int?) ?? 0,
+    continued: (m['continued'] as int?) ?? 0,
+    wentBack: (m['wentBack'] as int?) ?? 0,
+  );
 }
 
 /// Contract between Flutter and the platform enforcement layer.
@@ -131,7 +163,11 @@ abstract class PausePlatformService {
     int? pauseSeconds,
     int? graceSeconds,
     String? pauseStyle,
+    List<String>? pauseStyles,
     String? alternativeText,
+    int? accentColor,
+    String? pauseBackground,
+    String? themeMode,
   });
   Future<void> startProtection();
   Future<void> stopProtection();
@@ -144,7 +180,11 @@ abstract class PausePlatformService {
 
   /// iOS: report how the user left the pause. [outcome] is "continued" or "wentBack".
   /// On "continued" the native side grants a short pass and opens the target app.
-  Future<void> completePause({required String pkg, required String outcome, String? reason});
+  Future<void> completePause({
+    required String pkg,
+    required String outcome,
+    String? reason,
+  });
 
   /// iOS: show Apple's Screen Time app picker. Returns how many items are selected,
   /// or null when the platform has no such picker (Android).
@@ -156,10 +196,14 @@ class MethodChannelPauseService implements PausePlatformService {
 
   @override
   Future<PermissionStatus> getPermissionStatus() async =>
-      PermissionStatus.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getPermissionStatus') ?? {});
+      PermissionStatus.fromMap(
+        await _ch.invokeMapMethod<dynamic, dynamic>('getPermissionStatus') ??
+            {},
+      );
 
   @override
-  Future<void> openUsageAccessSettings() => _ch.invokeMethod('openUsageAccessSettings');
+  Future<void> openUsageAccessSettings() =>
+      _ch.invokeMethod('openUsageAccessSettings');
 
   @override
   Future<void> openOverlaySettings() => _ch.invokeMethod('openOverlaySettings');
@@ -168,7 +212,8 @@ class MethodChannelPauseService implements PausePlatformService {
   Future<void> openBatterySettings() => _ch.invokeMethod('openBatterySettings');
 
   @override
-  Future<void> requestNotifications() => _ch.invokeMethod('requestNotifications');
+  Future<void> requestNotifications() =>
+      _ch.invokeMethod('requestNotifications');
 
   @override
   Future<List<InstalledApp>> getInstalledApps() async {
@@ -184,8 +229,9 @@ class MethodChannelPauseService implements PausePlatformService {
   }
 
   @override
-  Future<PauseConfig> getConfig() async =>
-      PauseConfig.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getConfig') ?? {});
+  Future<PauseConfig> getConfig() async => PauseConfig.fromMap(
+    await _ch.invokeMapMethod<dynamic, dynamic>('getConfig') ?? {},
+  );
 
   @override
   Future<PauseConfig> saveConfig({
@@ -193,14 +239,22 @@ class MethodChannelPauseService implements PausePlatformService {
     int? pauseSeconds,
     int? graceSeconds,
     String? pauseStyle,
+    List<String>? pauseStyles,
     String? alternativeText,
+    int? accentColor,
+    String? pauseBackground,
+    String? themeMode,
   }) async {
     final res = await _ch.invokeMapMethod<dynamic, dynamic>('saveConfig', {
       'monitored': ?monitored?.toList(),
       'pauseSeconds': ?pauseSeconds,
       'graceSeconds': ?graceSeconds,
       'pauseStyle': ?pauseStyle,
+      'pauseStyles': ?pauseStyles,
       'alternativeText': ?alternativeText,
+      'accentColor': ?accentColor,
+      'pauseBackground': ?pauseBackground,
+      'themeMode': ?themeMode,
     });
     return PauseConfig.fromMap(res ?? {});
   }
@@ -212,11 +266,13 @@ class MethodChannelPauseService implements PausePlatformService {
   Future<void> stopProtection() => _ch.invokeMethod('stopProtection');
 
   @override
-  Future<bool> isProtectionRunning() async => (await _ch.invokeMethod<bool>('isProtectionRunning')) ?? false;
+  Future<bool> isProtectionRunning() async =>
+      (await _ch.invokeMethod<bool>('isProtectionRunning')) ?? false;
 
   @override
-  Future<TodayStats> getTodayStats() async =>
-      TodayStats.fromMap(await _ch.invokeMapMethod<dynamic, dynamic>('getTodayStats') ?? {});
+  Future<TodayStats> getTodayStats() async => TodayStats.fromMap(
+    await _ch.invokeMapMethod<dynamic, dynamic>('getTodayStats') ?? {},
+  );
 
   @override
   Future<void> clearData() => _ch.invokeMethod('clearData');
@@ -232,9 +288,17 @@ class MethodChannelPauseService implements PausePlatformService {
   }
 
   @override
-  Future<void> completePause({required String pkg, required String outcome, String? reason}) async {
+  Future<void> completePause({
+    required String pkg,
+    required String outcome,
+    String? reason,
+  }) async {
     try {
-      await _ch.invokeMethod('completePause', {'pkg': pkg, 'outcome': outcome, 'reason': ?reason});
+      await _ch.invokeMethod('completePause', {
+        'pkg': pkg,
+        'outcome': outcome,
+        'reason': ?reason,
+      });
     } on MissingPluginException {
       // Not an iOS build: nothing to complete.
     }

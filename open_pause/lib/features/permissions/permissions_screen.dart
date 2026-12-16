@@ -19,28 +19,35 @@ class PermissionsScreen extends StatelessWidget {
           // iOS: Screen Time access (for the system shield) and notifications only.
           return Scaffold(
             appBar: AppBar(title: const Text('Permissions')),
-            body: ListView(padding: const EdgeInsets.all(16), children: [
-              const Text('Everything stays on your iPhone. Open Pause never reads what is '
-                  'inside other apps.'),
-              const SizedBox(height: 16),
-              _PermCard(
-                key: const Key('perm_usage'),
-                title: 'Screen Time access',
-                why: 'Lets Open Pause cover the apps you choose with a pause screen. '
-                    'Only needed for the Screen Time shield, not for the Shortcuts route.',
-                granted: p?.usageAccess ?? false,
-                required: false,
-                onGrant: a.usage,
-              ),
-              _PermCard(
-                key: const Key('perm_notifications'),
-                title: 'Notifications',
-                why: 'Used for the optional "tap to start your pause" hand-off.',
-                granted: p?.notifications ?? false,
-                required: false,
-                onGrant: a.notifications,
-              ),
-            ]),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text(
+                  'Everything stays on your iPhone. Open Pause never reads what is '
+                  'inside other apps.',
+                ),
+                const SizedBox(height: 16),
+                _PermCard(
+                  key: const Key('perm_usage'),
+                  title: 'Screen Time access',
+                  why:
+                      'Lets Open Pause cover the apps you choose with a pause screen. '
+                      'Only needed for the Screen Time shield, not for the Shortcuts route.',
+                  granted: p?.usageAccess ?? false,
+                  required: false,
+                  onGrant: a.usage,
+                ),
+                _PermCard(
+                  key: const Key('perm_notifications'),
+                  title: 'Notifications',
+                  why:
+                      'Used for the optional "tap to start your pause" hand-off.',
+                  granted: p?.notifications ?? false,
+                  required: false,
+                  onGrant: a.notifications,
+                ),
+              ],
+            ),
           );
         }
         return Scaffold(
@@ -57,7 +64,8 @@ class PermissionsScreen extends StatelessWidget {
               _PermCard(
                 key: const Key('perm_usage'),
                 title: 'Usage access',
-                why: 'Lets Open Pause see which app is in front, so it knows when a chosen app opens. '
+                why:
+                    'Lets Open Pause see which app is in front, so it knows when a chosen app opens. '
                     'It does not see messages, screen contents or what you do in the app.',
                 granted: p?.usageAccess ?? false,
                 required: true,
@@ -66,7 +74,8 @@ class PermissionsScreen extends StatelessWidget {
               _PermCard(
                 key: const Key('perm_overlay'),
                 title: 'Display over other apps',
-                why: 'Lets Open Pause show the pause screen on top of the app you opened.',
+                why:
+                    'Lets Open Pause show the pause screen on top of the app you opened.',
                 granted: p?.overlay ?? false,
                 required: true,
                 onGrant: a.overlay,
@@ -74,7 +83,8 @@ class PermissionsScreen extends StatelessWidget {
               _PermCard(
                 key: const Key('perm_notifications'),
                 title: 'Notification (recommended)',
-                why: 'Android shows a small ongoing notification while protection is on. '
+                why:
+                    'Android shows a small ongoing notification while protection is on. '
                     'Without this permission it is hidden, but protection still works.',
                 granted: p?.notifications ?? false,
                 required: false,
@@ -83,7 +93,8 @@ class PermissionsScreen extends StatelessWidget {
               _PermCard(
                 key: const Key('perm_battery'),
                 title: 'Unrestricted battery (recommended)',
-                why: 'Some phones stop background apps to save battery. Allowing Open Pause '
+                why:
+                    'Some phones stop background apps to save battery. Allowing Open Pause '
                     'makes protection more reliable.',
                 granted: p?.batteryUnrestricted ?? false,
                 required: false,
@@ -122,17 +133,33 @@ class _PermCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Icon(granted ? Icons.check_circle : (required ? Icons.error_outline : Icons.circle_outlined),
-                  color: granted ? Colors.green : scheme.outline),
-              const SizedBox(width: 8),
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-            ]),
+            Row(
+              children: [
+                Icon(
+                  granted
+                      ? Icons.check_circle
+                      : (required
+                            ? Icons.error_outline
+                            : Icons.circle_outlined),
+                  color: granted ? Colors.green : scheme.outline,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Text(why),
             if (!granted) ...[
               const SizedBox(height: 12),
-              FilledButton.tonal(onPressed: onGrant, child: const Text('Open settings')),
+              FilledButton.tonal(
+                onPressed: onGrant,
+                child: const Text('Open settings'),
+              ),
             ],
           ],
         ),

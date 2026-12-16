@@ -32,13 +32,15 @@ class _AppsScreenState extends State<AppsScreen> {
       builder: (context, _) {
         final selected = c.config?.monitored ?? const <String>{};
         final q = _query.toLowerCase();
-        final apps = c.apps.where((a) => a.label.toLowerCase().contains(q)).toList()
-          // Selected apps first, then alphabetical (already sorted natively).
-          ..sort((a, b) {
-            final sa = selected.contains(a.package), sb = selected.contains(b.package);
-            if (sa != sb) return sa ? -1 : 1;
-            return a.label.toLowerCase().compareTo(b.label.toLowerCase());
-          });
+        final apps =
+            c.apps.where((a) => a.label.toLowerCase().contains(q)).toList()
+              // Selected apps first, then alphabetical (already sorted natively).
+              ..sort((a, b) {
+                final sa = selected.contains(a.package),
+                    sb = selected.contains(b.package);
+                if (sa != sb) return sa ? -1 : 1;
+                return a.label.toLowerCase().compareTo(b.label.toLowerCase());
+              });
         return Scaffold(
           appBar: AppBar(
             title: const Text('Apps to pause'),
@@ -54,35 +56,44 @@ class _AppsScreenState extends State<AppsScreen> {
               ),
             ),
           ),
-          body: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                'Some apps, such as the system Settings, block pause screens on top of them, '
-                'so they are not listed.',
-                style: Theme.of(context).textTheme.bodySmall,
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  'Some apps, such as the system Settings, block pause screens on top of them, '
+                  'so they are not listed.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-            ),
-            Expanded(
-              child: c.loadingApps && c.apps.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : ListView.builder(
-                      itemCount: apps.length,
-                      itemBuilder: (context, i) {
-                        final app = apps[i];
-                        return SwitchListTile(
-                          key: Key('app_${app.package}'),
-                          secondary:
-                              Image.memory(app.icon, width: 40, height: 40, gaplessPlayback: true),
-                          title: Text(app.label),
-                          subtitle: Text(app.package, style: Theme.of(context).textTheme.bodySmall),
-                          value: selected.contains(app.package),
-                          onChanged: (v) => c.toggleApp(app.package, v),
-                        );
-                      },
-                    ),
-            ),
-          ]),
+              Expanded(
+                child: c.loadingApps && c.apps.isEmpty
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView.builder(
+                        itemCount: apps.length,
+                        itemBuilder: (context, i) {
+                          final app = apps[i];
+                          return SwitchListTile(
+                            key: Key('app_${app.package}'),
+                            secondary: Image.memory(
+                              app.icon,
+                              width: 40,
+                              height: 40,
+                              gaplessPlayback: true,
+                            ),
+                            title: Text(app.label),
+                            subtitle: Text(
+                              app.package,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            value: selected.contains(app.package),
+                            onChanged: (v) => c.toggleApp(app.package, v),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );

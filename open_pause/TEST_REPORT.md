@@ -127,3 +127,16 @@ Breakdown: detection delay (poll) 4–171 ms; drawing the pre-built overlay 9–
     reports back, Android never shows a queued pause, iOS apps screen).
 42. Swift (store, channel, App Intent, 3 extensions): NOT compiled, NOT run. Needs a Mac, iPhone
     and Xcode. See `ios/IOS_SETUP.md`.
+
+## UI redesign, theming, random styles (2026-12-15)
+
+43. Widget tests (21 total, all pass): multi-select styles, last style cannot be removed, Shuffle
+    all / Just one, preview opens the pause screen, theme mode / accent / pause background saved,
+    custom hue slider, signed ARGB from native read back correctly. `flutter analyze` clean.
+44. Emulator (Android 16): new Home / Styles / Appearance screens render; Rose accent re-themes the
+    whole app; the native pause screen uses the chosen accent and tinted background.
+45. Random mix on the emulator: Breathing + Box + Quiet + Hold selected, 10 Chrome launches gave
+    hold > breathing > quiet > breathing > quiet > hold > breathing > box > quiet > hold: all four
+    appear, and none repeats back to back.
+46. Not tested: Samsung phone (not connected), light pause backgrounds (only dark ones exist),
+    TalkBack labels, large fonts, and all the iOS Swift (still uncompiled).

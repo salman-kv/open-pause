@@ -55,6 +55,48 @@ final class SharedStore {
         set { defaults.set(PauseStyles.all.contains(newValue) ? newValue : "breathing", forKey: "pauseStyle") }
     }
 
+    /// Styles to rotate through (one = fixed, several = random, never the same twice in a row).
+    var pauseStyles: [String] {
+        get {
+            let list = (defaults.stringArray(forKey: "pauseStyles") ?? []).filter { PauseStyles.all.contains($0) }
+            return list.isEmpty ? [pauseStyle] : list
+        }
+        set {
+            var seen = Set<String>()
+            let clean = newValue.filter { PauseStyles.all.contains($0) && seen.insert($0).inserted }
+            let chosen = clean.isEmpty ? ["breathing"] : clean
+            defaults.set(chosen, forKey: "pauseStyles")
+            pauseStyle = chosen[0]
+        }
+    }
+
+    /// The style for the next pause.
+    func pickStyle() -> String {
+        let all = pauseStyles
+        if all.count == 1 { return all[0] }
+        let last = defaults.string(forKey: "lastPicked")
+        let choices = all.filter { $0 != last }
+        let pick = (choices.isEmpty ? all : choices).randomElement() ?? all[0]
+        defaults.set(pick, forKey: "lastPicked")
+        return pick
+    }
+
+    /// Accent colour as an ARGB int (shared with the Flutter app's theme and pause screens).
+    var accentColor: Int {
+        get { (defaults.object(forKey: "accentColor") as? Int) ?? 0xFF3E7CB1 }
+        set { defaults.set(newValue | (0xFF << 24), forKey: "accentColor") }
+    }
+
+    var pauseBackground: String {
+        get { defaults.string(forKey: "pauseBackground") ?? "navy" }
+        set { defaults.set(["navy", "tinted", "black"].contains(newValue) ? newValue : "navy", forKey: "pauseBackground") }
+    }
+
+    var themeMode: String {
+        get { defaults.string(forKey: "themeMode") ?? "system" }
+        set { defaults.set(["system", "light", "dark"].contains(newValue) ? newValue : "system", forKey: "themeMode") }
+    }
+
     var pauseSeconds: Int {
         get { (defaults.object(forKey: "pauseSeconds") as? Int) ?? 10 }
         set { defaults.set(min(max(newValue, 3), 120), forKey: "pauseSeconds") }

@@ -60,7 +60,12 @@ class PausePlatformPlugin(
                     (call.argument<List<String>>("monitored"))?.let { config.monitoredPackages = it.toSet() }
                     call.argument<Int>("pauseSeconds")?.let { config.pauseSeconds = it }
                     call.argument<Int>("graceSeconds")?.let { config.graceSeconds = it }
-                    call.argument<String>("pauseStyle")?.let { config.pauseStyle = it }
+                    call.argument<String>("pauseStyle")?.let { config.pauseStyle = it; config.pauseStyles = listOf(it) }
+                    @Suppress("UNCHECKED_CAST")
+                    (call.argument<List<String>>("pauseStyles"))?.let { config.pauseStyles = it }
+                    call.argument<Number>("accentColor")?.let { config.accentColor = it.toInt() }
+                    call.argument<String>("pauseBackground")?.let { config.pauseBackground = it }
+                    call.argument<String>("themeMode")?.let { config.themeMode = it }
                     call.argument<String>("alternativeText")?.let { config.alternativeText = it }
                     result.success(configMap())
                 }
@@ -94,6 +99,10 @@ class PausePlatformPlugin(
         "pauseSeconds" to config.pauseSeconds,
         "graceSeconds" to config.graceSeconds,
         "pauseStyle" to config.pauseStyle,
+        "pauseStyles" to config.pauseStyles,
+        "accentColor" to config.accentColor,
+        "pauseBackground" to config.pauseBackground,
+        "themeMode" to config.themeMode,
         "alternativeText" to config.alternativeText,
         "protectionEnabled" to config.protectionEnabled,
     )

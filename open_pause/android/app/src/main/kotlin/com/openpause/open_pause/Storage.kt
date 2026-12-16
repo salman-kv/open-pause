@@ -26,6 +26,46 @@ class ConfigStore(context: Context) {
         get() = prefs.getString("pauseStyle", "breathing")?.takeIf { it in PauseStyles.all } ?: "breathing"
         set(value) = prefs.edit().putString("pauseStyle", if (value in PauseStyles.all) value else "breathing").apply()
 
+    /**
+     * Styles to rotate through. One entry = always that style; several = a random one each
+     * pause (never the same twice in a row). Kept in step with [pauseStyle] (the first entry).
+     */
+    var pauseStyles: List<String>
+        get() {
+            val raw = prefs.getString("pauseStyles", null)
+            val list = raw?.split(',')?.filter { it in PauseStyles.all }?.distinct()
+            return if (list.isNullOrEmpty()) listOf(pauseStyle) else list
+        }
+        set(value) {
+            val clean = value.filter { it in PauseStyles.all }.distinct().ifEmpty { listOf("breathing") }
+            prefs.edit().putString("pauseStyles", clean.joinToString(",")).putString("pauseStyle", clean.first()).apply()
+        }
+
+    private var lastPicked: String? = null
+
+    /** The style for the next pause: random among [pauseStyles], avoiding an immediate repeat. */
+    fun pickStyle(): String {
+        val all = pauseStyles
+        if (all.size == 1) return all.first()
+        val choices = all.filter { it != lastPicked }.ifEmpty { all }
+        return choices.random().also { lastPicked = it }
+    }
+
+    /** Accent colour (ARGB int) used by the app and the pause screen. */
+    var accentColor: Int
+        get() = prefs.getInt("accentColor", DEFAULT_ACCENT)
+        set(value) = prefs.edit().putInt("accentColor", value or (0xFF shl 24)).apply()
+
+    /** Pause screen background: "navy", "tinted" (dark shade of the accent) or "black". */
+    var pauseBackground: String
+        get() = prefs.getString("pauseBackground", "navy")?.takeIf { it in BACKGROUNDS } ?: "navy"
+        set(value) = prefs.edit().putString("pauseBackground", if (value in BACKGROUNDS) value else "navy").apply()
+
+    /** App theme: "system", "light" or "dark" (only the Flutter app uses this). */
+    var themeMode: String
+        get() = prefs.getString("themeMode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
+        set(value) = prefs.edit().putString("themeMode", if (value in setOf("system", "light", "dark")) value else "system").apply()
+
     var pauseSeconds: Int
         get() = prefs.getInt("pauseSeconds", 10)
         set(value) = prefs.edit().putInt("pauseSeconds", value.coerceIn(3, 120)).apply()
@@ -39,10 +79,33 @@ class ConfigStore(context: Context) {
         get() = prefs.getBoolean("protectionEnabled", false)
         set(value) = prefs.edit().putBoolean("protectionEnabled", value).apply()
 
+    /** Colours for the native pause screen, derived from the user's settings. */
+    fun pauseColors(): PauseColors {
+        val accent = accentColor
+        val bg = when (pauseBackground) {
+            "black" -> android.graphics.Color.BLACK
+            "tinted" -> android.graphics.Color.rgb(
+                (android.graphics.Color.red(accent) * 0.16).toInt() + 6,
+                (android.graphics.Color.green(accent) * 0.16).toInt() + 6,
+                (android.graphics.Color.blue(accent) * 0.16).toInt() + 6)
+            else -> android.graphics.Color.parseColor("#0F1B2D")
+        }
+        // Go back is the calm, encouraged choice: a light tint of the accent.
+        val back = android.graphics.Color.rgb(
+            (android.graphics.Color.red(accent) + (255 - android.graphics.Color.red(accent)) * 0.55).toInt(),
+            (android.graphics.Color.green(accent) + (255 - android.graphics.Color.green(accent)) * 0.55).toInt(),
+            (android.graphics.Color.blue(accent) + (255 - android.graphics.Color.blue(accent)) * 0.55).toInt())
+        return PauseColors(bg, accent, back)
+    }
+
     companion object {
         const val DEFAULT_ALTERNATIVE = "Stretch, drink some water, or message someone you care about."
+        val DEFAULT_ACCENT = android.graphics.Color.parseColor("#3E7CB1")
+        val BACKGROUNDS = setOf("navy", "tinted", "black")
     }
 }
+
+class PauseColors(val bg: Int, val accent: Int, val back: Int)
 
 enum class PauseEventType { SHOWN, CONTINUED, WENT_BACK, DISMISSED }
 
