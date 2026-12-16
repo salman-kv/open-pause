@@ -1,7 +1,7 @@
 """Generates the Open Pause app icon (Android adaptive + legacy, iOS) with Pillow + numpy.
 
-Concept "Orbit pause": two glass pause bars with a thin neon orbit around them and a
-particle frozen mid-orbit - time held still. Colours match the app: lavender on black.
+Concept "Pause ring": two soft pause bars inside a countdown ring whose arc fades in toward
+a bright head and stays open - a timed pause before you continue. Lavender on black, like the app.
 
 Run from the open_pause folder:   python tool/make_icon.py      (needs: pip install pillow numpy)
 """
@@ -81,38 +81,44 @@ def artwork(k=1.0, with_bg=True):
         fn(ImageDraw.Draw(m))
         return m
 
-    # orbit (back half dim, front half drawn over the bars)
-    rx, ry, tilt = 410, 150, 24
-    full, front = Image.new("L", (S, S), 0), Image.new("L", (S, S), 0)
-    for m, a1 in ((full, 360), (front, 180)):
-        ImageDraw.Draw(m).arc([px(-rx), px(-ry), px(rx), px(ry)], 0, a1, fill=255, width=int(ln(9)))
-    full = full.rotate(-tilt, resample=Image.BICUBIC)
-    front = front.rotate(-tilt, resample=Image.BICUBIC)
-    horiz = grad((Xk + 420) / 840, [CY, VI, MA])
-    img = add_layer(img, horiz * .55, full, (10, 30), (.9, .5), k)
+    # --- countdown ring: faint full track + a progress arc that brightens toward its head
+    R, W, sweep = 332, 58, 292
+    outer = R + W / 2
+    box = [px(-outer), px(-outer), px(outer), px(outer)]
 
-    # glass pause bars
-    bw, bh, gap = 92, 340, 96
-    for s in (-1, 1):
-        x0 = s * (gap / 2 + bw / 2)
+    track = mask(lambda d: d.ellipse(box, outline=255, width=int(ln(W))))
+    img = add_layer(img, VI * .14, track)
+
+    arc = mask(lambda d: d.arc(box, -90, -90 + sweep, fill=255, width=int(ln(W))))
+    d = ImageDraw.Draw(arc)
+    for ang in (-90, -90 + sweep):
+        cx_, cy_ = R * math.cos(math.radians(ang)), R * math.sin(math.radians(ang))
+        d.ellipse([px(cx_ - W / 2), px(cy_ - W / 2), px(cx_ + W / 2), px(cy_ + W / 2)], fill=255)
+
+    theta = (np.degrees(np.arctan2(Yk, Xk)) + 90) % 360          # 0 at 12 o'clock, clockwise
+    # In the open gap, take the colour of the nearer arc end so the gradient never wraps.
+    t = np.where(theta <= sweep, theta / sweep, np.where(theta > sweep + (360 - sweep) / 2, 0.0, 1.0))
+    ring_col = grad(t, [np.array([128, 116, 214]) / 255, VI, CY]) * (.62 + .38 * t)[..., None]
+    img = add_layer(img, ring_col, arc, (12, 40), (.42, .24), k)
+
+    # bright head of the arc
+    hx, hy = R * math.cos(math.radians(-90 + sweep)), R * math.sin(math.radians(-90 + sweep))
+    head = mask(lambda d: d.ellipse([px(hx - W * .34), px(hy - W * .34), px(hx + W * .34), px(hy + W * .34)], fill=255))
+    img = add_layer(img, WH, head, (8, 26), (.9, .5), k)
+
+    # --- pause bars: soft glass, off-white at the top easing into lavender
+    bw, bh, gap = 92, 292, 104
+    for sgn in (-1, 1):
+        x0 = sgn * (gap / 2 + bw / 2)
         m = mask(lambda d: d.rounded_rectangle(
             [px(x0 - bw / 2), px(-bh / 2), px(x0 + bw / 2), px(bh / 2)], radius=ln(bw / 2), fill=255))
-        col = grad((Yk + bh / 2) / bh, [CY, VI, MA]) * \
-            (.85 + .25 * np.clip(1 - (Xk - (x0 - bw / 2)) / bw, 0, 1))[..., None]
-        img = add_layer(img, col, m, (18, 60), (.9, .45), k)
+        col = grad((Yk + bh / 2) / bh, [CY, VI, np.array([176, 168, 236]) / 255])
+        col = col * (.9 + .1 * np.clip(1 - (Xk - (x0 - bw / 2)) / bw, 0, 1))[..., None]
+        img = add_layer(img, col, m, (16, 52), (.5, .28), k)
         hl = mask(lambda d: d.rounded_rectangle(
-            [px(x0 - bw / 2 + 14), px(-bh / 2 + 22), px(x0 - bw / 2 + 28), px(bh / 2 - 60)],
+            [px(x0 - bw / 2 + 15), px(-bh / 2 + 28), px(x0 - bw / 2 + 29), px(bh / 2 - 70)],
             radius=ln(7), fill=255))
-        img = screen(img, WH * blur(hl, 2 * k)[..., None] * .55)
-
-    img = add_layer(img, horiz, front, (8, 24), (1.0, .6), k)
-
-    # particle frozen on the front arc (rotate the ellipse point by the same tilt, y-down)
-    th, ph = math.radians(32), math.radians(tilt)
-    ex, ey = rx * math.cos(th), ry * math.sin(th)
-    dx, dy = ex * math.cos(ph) - ey * math.sin(ph), ex * math.sin(ph) + ey * math.cos(ph)
-    dot = mask(lambda d: d.ellipse([px(dx - 20), px(dy - 20), px(dx + 20), px(dy + 20)], fill=255))
-    img = add_layer(img, WH, dot, (10, 36), (1.2, .8), k)
+        img = screen(img, WH * blur(hl, 2.5 * k)[..., None] * .5)
     return img
 
 
@@ -141,14 +147,14 @@ def light_to_rgba(rgb_img):
 
 def mono_from(rgb_img):
     a = np.asarray(rgb_img, np.float32) / 255
-    v = np.clip((a.max(-1) - .22) / .35, 0, 1)
+    v = np.clip((a.max(-1) - .15) / .25, 0, 1)
     out = np.dstack([np.full(v.shape, 255, np.uint8)] * 3 + [(v * 255).astype(np.uint8)])
     return Image.fromarray(out, "RGBA")
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    ADAPT = .78   # keeps the orbit inside the 66dp safe zone of the 108dp adaptive canvas
+    ADAPT = .84   # keeps the ring inside the 66dp safe zone of the 108dp adaptive canvas
 
     full = artwork(1.0)
     fg_rgb = artwork(ADAPT, with_bg=False)
