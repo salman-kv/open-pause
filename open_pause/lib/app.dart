@@ -49,17 +49,25 @@ class _OpenPauseAppState extends State<OpenPauseApp>
 
   Widget _app() {
     final cfg = widget.controller.config;
-    final seed = Color((cfg?.accentColor ?? 0xFF3E7CB1) | 0xFF000000);
+    final seed = Color((cfg?.accentColor ?? 0xFFCFCBF2) | 0xFF000000);
     final palette = PausePalette.from(
-      accent: cfg?.accentColor ?? 0xFF3E7CB1,
-      background: cfg?.pauseBackground ?? 'navy',
+      accent: cfg?.accentColor ?? 0xFFCFCBF2,
+      background: cfg?.pauseBackground ?? 'black',
+      image: cfg?.backgroundImage ?? '',
+      dim: cfg?.imageDim ?? 55,
+      blur: cfg?.imageBlur ?? true,
+      fit: cfg?.imageFit ?? 'fill',
+      zoom: cfg?.imageZoom ?? 100,
+      panX: cfg?.imageX ?? 0,
+      panY: cfg?.imageY ?? 0,
     );
+    final options = PauseOptions.fromConfig(cfg);
     return MaterialApp(
       title: 'Open Pause',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(seed, Brightness.light),
       darkTheme: buildTheme(seed, Brightness.dark),
-      themeMode: themeModeFrom(cfg?.themeMode ?? 'system'),
+      themeMode: themeModeFrom(cfg?.themeMode ?? 'dark'),
       home: HomeScreen(controller: widget.controller),
       // A pending pause (iOS) covers whatever screen is open, like the Android overlay does.
       builder: (context, child) => ListenableBuilder(
@@ -75,6 +83,7 @@ class _OpenPauseAppState extends State<OpenPauseApp>
                     key: ValueKey('pause_${p.pkg}'),
                     request: p,
                     palette: palette,
+                    options: options,
                     onGoBack: () =>
                         widget.controller.finishPause(continued: false),
                     onContinue: (r) => widget.controller.finishPause(

@@ -1,25 +1,40 @@
 package com.openpause.open_pause
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
+import java.io.File
 import java.util.Calendar
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * The pause screen: title, a swappable middle part ([PauseModule]), Go back and Continue.
+ * The pause screen: a backdrop (gradient or the user's picture), a card with title, a swappable
+ * middle part ([PauseModule]), a progress bar, today's stats, Go back and Continue.
  *
  * The view tree is built once and re-used, so showing it is just one addView call (no inflation,
  * no Flutter engine start). It is first drawn as an overlay window (fast), then moved into
@@ -33,6 +48,7 @@ class OverlayController(
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
     private val ui = Ui(context)
     private val config = ConfigStore(context)
     private val events = EventStore(context)
@@ -47,7 +63,13 @@ class OverlayController(
     private var inWindow = false
     private var host: Activity? = null
     private var remaining = 0
+    private var total = 0
     private var module: PauseModule = modules.getValue("breathing")
+
+    private var cardMode = true
+    private var insetTop = 0
+    private var insetBottom = 0
+    private var middleHeight = 0
 
     private val root = object : FrameLayout(context) {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -57,13 +79,42 @@ class OverlayController(
             }
             return super.dispatchKeyEvent(event)
         }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            adaptMiddle(h)
+        }
     }
 
-    private val appLabel = ui.text(16f, Color.argb(170, 255, 255, 255))
-    private val title = ui.text(30f, Color.WHITE, bold = true)
+    private val backdrop = BackdropView(ui)
+    private val ambient = AmbientBackground(ui)
+    private val content = FrameLayout(context)
+    private val card = LinearLayout(context)
+    private val cardBg = GradientDrawable().apply {
+        cornerRadius = ui.dp(28).toFloat()
+        setColor(Color.argb(232, 17, 17, 21))
+        setStroke(ui.dp(1), Color.argb(34, 255, 255, 255))
+    }
+
+    private val appLabel = ui.text(14f, Color.argb(150, 255, 255, 255))
+    private val title = ui.text(26f, Color.WHITE, bold = true)
+    private val subtitle = ui.text(15f, Color.argb(170, 255, 255, 255))
     private val middle = FrameLayout(context)
-    private val continueBtn = ui.button()
-    private val backBtn = ui.button()
+    private val progress = ProgressStrip(ui)
+    private val usageLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
+    private val usageValue = ui.text(16f, Color.WHITE, bold = true)
+    private val opensLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
+    private val opensValue = ui.text(16f, Color.WHITE, bold = true)
+    private val statsRow = LinearLayout(context)
+    private val backBtn = PillButton(ui)
+    private val continueBtn = PillButton(ui)
+
+    private var progressAnim: ValueAnimator? = null
+
+    // Decoded background picture, kept between pauses (decoding is done off the main thread).
+    private var bgKey = ""
+    private var bgBitmap: Bitmap? = null
+    private var bgLoading = ""
 
     private val tick = object : Runnable {
         override fun run() {
@@ -75,13 +126,13 @@ class OverlayController(
     }
 
     init {
-        root.setBackgroundColor(Color.parseColor("#0F1B2D"))
         root.isFocusableInTouchMode = true
 
         backBtn.text = "Go back"
-        ui.styleButton(backBtn, Color.parseColor("#81B29A"), Color.parseColor("#0F1B2D"))
+        backBtn.kind = PillButton.Kind.SOLID
         backBtn.setOnClickListener { goBack() }
 
+        continueBtn.kind = PillButton.Kind.GHOST
         continueBtn.setOnClickListener {
             val pkg = showingFor ?: return@setOnClickListener
             if (remaining <= 0 && module.canContinue()) {
@@ -90,24 +141,39 @@ class OverlayController(
             }
         }
 
-        val col = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(ui.dp(32), ui.dp(64), ui.dp(32), ui.dp(40))
-        }
-        col.addView(appLabel, wrap())
-        col.addView(title, wrap(top = ui.dp(8)))
-        col.addView(middle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        col.addView(backBtn, btnParams())
-        col.addView(continueBtn, btnParams(top = ui.dp(12)))
+        card.orientation = LinearLayout.VERTICAL
+        card.gravity = Gravity.CENTER_HORIZONTAL
+        card.clipChildren = false
 
-        root.addView(col, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        statsRow.orientation = LinearLayout.HORIZONTAL
+        usageLabel.text = "Today's usage"
+        opensLabel.text = "Opens today"
+        statsRow.addView(column(usageLabel, usageValue, Gravity.START), LinearLayout.LayoutParams(0, -2, 1f))
+        statsRow.addView(column(opensLabel, opensValue, Gravity.END), LinearLayout.LayoutParams(0, -2, 1f))
+
+        card.addView(appLabel, wrap())
+        card.addView(title, wrap(top = ui.dp(6)))
+        card.addView(subtitle, wrap(top = ui.dp(6)))
+        card.addView(middle, LinearLayout.LayoutParams(-1, ui.dp(260)).apply { topMargin = ui.dp(10) })
+        card.addView(progress, LinearLayout.LayoutParams(-1, ui.dp(14)).apply { topMargin = ui.dp(6) })
+        card.addView(statsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(10) })
+        card.addView(backBtn, btnParams(top = ui.dp(20)))
+        card.addView(continueBtn, btnParams(top = ui.dp(10)))
+
+        content.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        root.addView(ambient, FrameLayout.LayoutParams(-1, -1))
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+
         root.setOnApplyWindowInsetsListener { _, insets ->
-            col.setPadding(ui.dp(32), ui.dp(40) + insets.systemWindowInsetTop, ui.dp(32),
-                ui.dp(32) + insets.systemWindowInsetBottom)
+            insetTop = insets.systemWindowInsetTop
+            insetBottom = insets.systemWindowInsetBottom
+            applyLayout(cardMode)
             insets
         }
+
+        // Decode the user's picture now so the first pause already has it.
+        if (config.pauseBackground == "image") loadBackgroundIfNeeded()
     }
 
     /** @param eventTs when the OS says the app was resumed; used only for latency logging. */
@@ -116,36 +182,73 @@ class OverlayController(
         if (active) detach()
         showingFor = pkg
 
+        // Per-pause settings that the modules read.
+        val animScale = try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } catch (_: Throwable) { 1f }
+        ui.reduceMotion = config.reduceMotion || animScale == 0f
+        ui.haptics = config.haptics
+        when (config.breathPace) {
+            "calm" -> { ui.inMs = 4000f; ui.outMs = 6000f }
+            "deep" -> { ui.inMs = 5000f; ui.outMs = 5000f }
+            else -> { ui.inMs = 4000f; ui.outMs = 4000f }
+        }
+
         val colors = config.pauseColors()
         ui.accent = colors.accent
         root.setBackgroundColor(colors.bg)
-        ui.styleButton(backBtn, colors.back, colors.bg)
+        backdrop.setColors(colors.bgTop, colors.bg)
+        applyBackgroundImage()
+        ambient.setAccent(colors.accent)
+        progress.setAccent(colors.accent)
+        backBtn.tone = colors.back
+        backBtn.setTextColor(Color.rgb(12, 12, 16))
+        continueBtn.tone = lighten(colors.accent, 0.55f)
 
         module = modules[style] ?: modules.getValue("breathing")
         remaining = module.waitSeconds(seconds)
+        total = remaining
         appLabel.text = label
 
-        // Only the time check needs history; keep every other style free of extra work.
+        // Only the time check needs history up front; the stats row is filled in off the main thread.
         val timeCheck = module.id == "timecheck"
+        val opens = if (timeCheck) events.countToday(pkg, PauseEventType.SHOWN) else 0
+        val minutes = if (timeCheck) foregroundMinutesToday(pkg) else 0
         val env = PauseEnv(
             pkg = pkg,
             label = label,
-            opensToday = if (timeCheck) events.countToday(pkg, PauseEventType.SHOWN) else 0,
-            foregroundMinutes = if (timeCheck) foregroundMinutesToday(pkg) else 0,
+            opensToday = opens,
+            foregroundMinutes = minutes,
             alternative = config.alternativeText,
+            totalSeconds = total,
             changed = { renderCountdown() },
         )
         title.text = module.title(env)
+        val sub = module.subtitle(env)
+        subtitle.text = sub
+        subtitle.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
         middle.removeAllViews()
         middle.addView(module.view(), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        cardMode = config.pauseLayout == "card"
+        applyLayout(cardMode)
+        val stats = config.showStats
+        statsRow.visibility = if (stats) View.VISIBLE else View.GONE
+        progress.visibility = if (total > 0) View.VISIBLE else View.GONE
+        if (stats) fillStats(pkg, timeCheck, opens, minutes)
+
         module.onShow(env)
-        ui.styleButton(continueBtn, Color.argb(60, 255, 255, 255), Color.WHITE)
+        continueBtn.fraction = 0f
+        progress.progress = 0f
         renderCountdown()
+        startProgress()
+        playEntrance()
 
         val addAt = System.currentTimeMillis()
         active = true
         addToWindow()
+        ambient.start()
         if (remaining > 0) main.postDelayed(tick, 1000)
         // Second layer: banking apps can hide every overlay window (HIDE_OVERLAY_WINDOWS) but
         // cannot hide another app's activity, so move the pause into a full-screen activity.
@@ -168,6 +271,160 @@ class OverlayController(
         detach()
     }
 
+    /** Re-decode the picture after the user changed it in the app (called from the plugin). */
+    fun refreshBackground() {
+        if (config.pauseBackground == "image") loadBackgroundIfNeeded()
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    private fun column(label: TextView, value: TextView, gravity: Int) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        label.gravity = gravity or Gravity.CENTER_VERTICAL
+        value.gravity = gravity or Gravity.CENTER_VERTICAL
+        addView(label, LinearLayout.LayoutParams(-1, -2))
+        addView(value, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(2) })
+    }
+
+    /** Card: a dark centred card like a dialog. Full: the same content across the whole screen. */
+    private fun applyLayout(card: Boolean) {
+        val side = if (card) ui.dp(20) else ui.dp(24)
+        content.setPadding(side, insetTop + ui.dp(16), side, insetBottom + ui.dp(16))
+        this.card.background = if (card) cardBg else null
+        val pad = if (card) ui.dp(24) else ui.dp(8)
+        this.card.setPadding(pad, pad, pad, pad)
+        val lp = FrameLayout.LayoutParams(-1, if (card) -2 else -1, if (card) Gravity.CENTER else Gravity.TOP)
+        this.card.layoutParams = lp
+        val mlp = LinearLayout.LayoutParams(-1, if (card) middleHeightOrDefault() else 0, if (card) 0f else 1f)
+        mlp.topMargin = ui.dp(10)
+        middle.layoutParams = mlp
+    }
+
+    private fun middleHeightOrDefault() = if (middleHeight > 0) middleHeight else ui.dp(260)
+
+    /** On short screens the card's middle part shrinks so everything still fits. */
+    private fun adaptMiddle(rootHeight: Int) {
+        if (rootHeight <= 0) return
+        val fixed = ui.dp(430) + insetTop + insetBottom
+        val h = (rootHeight - fixed).coerceIn(ui.dp(170), ui.dp(280))
+        if (h != middleHeight) {
+            middleHeight = h
+            if (cardMode) {
+                val lp = middle.layoutParams as? LinearLayout.LayoutParams ?: return
+                lp.height = h
+                middle.layoutParams = lp
+            }
+        }
+    }
+
+    private fun playEntrance() {
+        if (ui.reduceMotion) { card.alpha = 1f; card.translationY = 0f; return }
+        card.animate().cancel()
+        card.alpha = 0f
+        card.translationY = ui.dp(22).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(420)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        ui.enter(appLabel, 40, 6, 360)
+        ui.enter(title, 80, 8, 380)
+        if (subtitle.visibility == View.VISIBLE) ui.enter(subtitle, 120, 8, 380)
+        ui.enter(statsRow, 220, 8, 380)
+        ui.enter(backBtn, 260, 10, 380)
+        ui.enter(continueBtn, 300, 10, 380)
+    }
+
+    // ------------------------------------------------------------------ background picture
+
+    private fun applyBackgroundImage() {
+        val wantImage = config.pauseBackground == "image" && config.backgroundImage.isNotEmpty()
+        val dim = config.imageDim / 100f
+        applyFit()
+        if (wantImage && bgBitmap != null && bgKey == backgroundKey()) {
+            backdrop.setImage(bgBitmap, dim)
+            ambient.visibility = View.GONE
+        } else {
+            backdrop.setImage(null, dim)
+            ambient.visibility = View.VISIBLE
+            if (wantImage) loadBackgroundIfNeeded() // shows as soon as it is ready
+        }
+        tintCard()
+    }
+
+    private fun applyFit() = backdrop.setFit(config.imageFit, config.imageZoom, config.imageX, config.imageY)
+
+    /** Over a picture the card is a little see-through so the picture still shows. */
+    private fun tintCard() {
+        cardBg.setColor(Color.argb(if (backdrop.hasImage) 178 else 232, 17, 17, 21))
+    }
+
+    private fun backgroundKey() = "${config.backgroundImage}|${config.imageBlur}"
+
+    private fun loadBackgroundIfNeeded() {
+        val path = config.backgroundImage
+        if (path.isEmpty()) return
+        val key = backgroundKey()
+        if (bgKey == key && bgBitmap != null) return
+        if (bgLoading == key) return
+        bgLoading = key
+        val blur = config.imageBlur
+        io.execute {
+            val bmp = try { decode(path, if (blur) 360 else 1280) } catch (t: Throwable) {
+                Log.w(TAG, "background decode failed", t); null
+            }
+            main.post {
+                bgLoading = ""
+                if (bmp != null && key == backgroundKey()) {
+                    bgBitmap = bmp
+                    bgKey = key
+                    // A pause is already on screen: swap the picture in.
+                    if (active && config.pauseBackground == "image") {
+                        applyFit()
+                        backdrop.setImage(bmp, config.imageDim / 100f)
+                        ambient.visibility = View.GONE
+                        tintCard()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Decodes [path] so its long edge is about [longEdge] px. A small bitmap scaled up looks soft. */
+    private fun decode(path: String, longEdge: Int): Bitmap? {
+        if (!File(path).isFile) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        val long = max(bounds.outWidth, bounds.outHeight)
+        while (long / (sample * 2) >= longEdge) sample *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeFile(path, opts)
+    }
+
+    // ------------------------------------------------------------------ stats
+
+    private fun fillStats(pkg: String, known: Boolean, opens: Int, minutes: Int) {
+        if (known) { showStats(opens, minutes); return }
+        usageValue.text = "–"
+        opensValue.text = "–"
+        io.execute {
+            val o = try { events.countToday(pkg, PauseEventType.SHOWN) } catch (_: Throwable) { 0 }
+            val m = foregroundMinutesToday(pkg)
+            main.post { if (showingFor == pkg) showStats(o, m) }
+        }
+    }
+
+    private fun showStats(opens: Int, minutes: Int) {
+        usageValue.text = when {
+            minutes <= 0 -> "< 1 min"
+            minutes == 1 -> "1 min"
+            minutes < 60 -> "$minutes mins"
+            else -> "${minutes / 60} h ${minutes % 60} min"
+        }
+        opensValue.text = if (opens == 1) "1 time" else "$opens times"
+    }
+
     private fun foregroundMinutesToday(pkg: String): Int = try {
         val start = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -178,6 +435,28 @@ class OverlayController(
             ?.totalTimeInForeground ?: 0L
         (ms / 60_000L).toInt()
     } catch (t: Throwable) { Log.w(TAG, "usage query failed", t); 0 }
+
+    // ------------------------------------------------------------------ progress
+
+    /** Smoothly fills the progress bar and the Continue button over the remaining countdown. */
+    private fun startProgress() {
+        progressAnim?.cancel()
+        if (total <= 0 || remaining <= 0) return
+        val from = (total - remaining) / total.toFloat()
+        if (ui.reduceMotion) return
+        progressAnim = ValueAnimator.ofFloat(from, 1f).apply {
+            duration = remaining * 1000L
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                progress.progress = f
+                continueBtn.fraction = f
+            }
+            start()
+        }
+    }
+
+    // ------------------------------------------------------------------ window
 
     private fun addToWindow() {
         val lp = WindowManager.LayoutParams(
@@ -256,6 +535,8 @@ class OverlayController(
 
     private fun detach() {
         main.removeCallbacks(tick)
+        progressAnim?.cancel()
+        ambient.stop()
         module.onHide()
         removeFromWindow()
         val a = host
@@ -268,18 +549,27 @@ class OverlayController(
 
     private fun renderCountdown() {
         module.onTick(remaining)
+        if (ui.reduceMotion && total > 0) {
+            val f = (total - remaining) / total.toFloat()
+            progress.progress = f
+            continueBtn.fraction = f
+        }
         if (remaining > 0) {
             continueBtn.text = "Continue in $remaining"
-            continueBtn.alpha = 0.5f
             continueBtn.isEnabled = false
+            continueBtn.lit = false
+            continueBtn.setTextColor(Color.argb(190, 255, 255, 255))
         } else if (!module.canContinue()) {
             continueBtn.text = module.blockedHint()
-            continueBtn.alpha = 0.5f
             continueBtn.isEnabled = false
+            continueBtn.lit = false
+            continueBtn.fraction = 0f
+            continueBtn.setTextColor(Color.argb(150, 255, 255, 255))
         } else {
             continueBtn.text = "Continue to ${appLabel.text}"
-            continueBtn.alpha = 1f
             continueBtn.isEnabled = true
+            continueBtn.lit = true
+            continueBtn.setTextColor(Color.WHITE)
         }
     }
 
@@ -289,7 +579,7 @@ class OverlayController(
     }
 
     private fun btnParams(top: Int = 0) = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(56)).apply { topMargin = top }
+        ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(54)).apply { topMargin = top }
 
     companion object { const val TAG = "OpenPause" }
 }

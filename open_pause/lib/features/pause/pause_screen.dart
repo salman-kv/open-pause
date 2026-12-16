@@ -1,64 +1,73 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../../core/platform/pause_platform_service.dart';
 import '../../core/theme/palette.dart';
+import 'pause_visuals.dart';
 
-/// The pause screen for iOS (Android draws the same screens natively, see PauseModules.kt).
+export 'pause_visuals.dart' show PauseOptions;
+
+/// The pause screen for iOS and the in-app preview (Android draws the same screens natively,
+/// see PauseModules.kt).
 ///
-/// On iOS our own app is in the foreground when this is shown (opened by the Shortcuts App Intent),
-/// so plain Flutter widgets are fine here. Behaviour matches Android:
-///  - Continue unlocks after the countdown, except "hold" (no wait) and
-///  - "intent" needs a choice, "hold" needs a completed 3 s press.
+/// Two layouts: a centred dark card over the background ("card", like a dialog) or the whole
+/// screen ("full"). Behaviour matches Android:
+///  - Continue unlocks after the countdown, except "hold" and "challenge" (no wait),
+///  - "intent" needs a choice, "hold" needs a completed 3 s press, "challenge" a right answer,
+///  - "lookaway" always waits 20 s.
 class PauseScreen extends StatefulWidget {
   const PauseScreen({
     super.key,
     required this.request,
     required this.onGoBack,
     required this.onContinue,
-    this.palette = PausePalette.navy,
+    this.palette = PausePalette.mindful,
+    this.options = const PauseOptions(),
+    this.random,
   });
 
   final PauseRequest request;
 
-  /// Colours from the user's Appearance settings.
+  /// Colours and background from the user's Appearance settings.
   final PausePalette palette;
+
+  /// Layout, stats, breathing pace, haptics and motion settings.
+  final PauseOptions options;
   final VoidCallback onGoBack;
 
   /// [reason] is the chosen intent, when the style asks for one.
   final void Function(String? reason) onContinue;
 
+  /// Lets tests make the "challenge" sums predictable.
+  final math.Random? random;
+
   @override
   State<PauseScreen> createState() => _PauseScreenState();
 }
 
-/// Hands the palette down to the style widgets.
-class _PauseTheme extends InheritedWidget {
-  const _PauseTheme({required this.palette, required super.child});
-  final PausePalette palette;
-  static PausePalette of(BuildContext c) =>
-      c.dependOnInheritedWidgetOfExactType<_PauseTheme>()?.palette ??
-      PausePalette.navy;
-  @override
-  bool updateShouldNotify(_PauseTheme old) => old.palette != palette;
-}
-
-Color _accent(BuildContext c) => _PauseTheme.of(c).accent;
-
 class _PauseScreenState extends State<PauseScreen> {
   late int _remaining;
+  late final int _total;
   Timer? _timer;
   String? _reason;
   bool _holdDone = false;
+  bool _solved = false;
 
   String get _style => widget.request.style;
 
   @override
   void initState() {
     super.initState();
-    _remaining = _style == 'hold' ? 0 : widget.request.seconds;
+    _total = switch (_style) {
+      'hold' || 'challenge' => 0,
+      'lookaway' => 20,
+      _ => widget.request.seconds,
+    };
+    _remaining = _total;
     if (_remaining > 0) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
@@ -77,12 +86,14 @@ class _PauseScreenState extends State<PauseScreen> {
   bool get _canContinue =>
       _remaining <= 0 &&
       (_style != 'intent' || _reason != null) &&
-      (_style != 'hold' || _holdDone);
+      (_style != 'hold' || _holdDone) &&
+      (_style != 'challenge' || _solved);
 
   String get _continueText {
     if (_remaining > 0) return 'Continue in $_remaining';
     if (_style == 'intent' && _reason == null) return 'Choose one to continue';
     if (_style == 'hold' && !_holdDone) return 'Hold the circle to continue';
+    if (_style == 'challenge' && !_solved) return 'Solve it to continue';
     return 'Continue to ${widget.request.label}';
   }
 
@@ -94,37 +105,60 @@ class _PauseScreenState extends State<PauseScreen> {
     'hold' => 'Hold to continue',
     'quote' => 'A thought',
     'alternative' => 'Maybe instead',
+    'lookaway' => 'Look away',
+    'challenge' => 'Tiny challenge',
     _ => 'Take a moment',
   };
 
-  Widget _middle() => switch (_style) {
-    'box' => const _BoxBreathing(),
-    'quiet' => _BigNumber(_remaining),
-    'intent' => _IntentChoices(
+  String get _subtitle => switch (_style) {
+    'intent' => 'Decide first, then continue.',
+    'box' => 'Follow the light round the square.',
+    'quiet' => 'Just be here for a moment.',
+    'timecheck' => 'A quick look at today.',
+    'hold' => 'Press and hold the ring.',
+    'lookaway' => 'Rest your eyes for 20 seconds.',
+    'challenge' => 'A little thinking before you scroll.',
+    'quote' || 'alternative' => '',
+    _ => 'Take a deep breath and relax.',
+  };
+
+  Widget _visual() => switch (_style) {
+    'box' => BoxVisual(remaining: _remaining, total: _total),
+    'quiet' => QuietVisual(remaining: _remaining, total: _total),
+    'intent' => IntentChoices(
       chosen: _reason,
       onChosen: (r) => setState(() => _reason = r),
     ),
-    'timecheck' => _TimeCheck(
+    'timecheck' => TimeCheckVisual(
       opens: widget.request.opensToday,
       label: widget.request.label,
+      minutes: widget.request.minutesToday,
     ),
-    'hold' => _HoldRing(
+    'hold' => HoldVisual(
       done: _holdDone,
       onDone: () => setState(() => _holdDone = true),
     ),
-    'quote' => const _Quote(),
-    'alternative' => _Alternative(
+    'quote' => const QuoteVisual(),
+    'alternative' => AlternativeVisual(
       label: widget.request.label,
       text: widget.request.alternative,
     ),
-    _ => _Breathing(remaining: _remaining),
+    'lookaway' => LookAwayVisual(remaining: _remaining, total: _total),
+    'challenge' => ChallengeVisual(
+      solved: _solved,
+      random: widget.random,
+      onSolved: () => setState(() => _solved = true),
+    ),
+    _ => BreathingVisual(remaining: _remaining, total: _total),
   };
 
   @override
   Widget build(BuildContext context) {
     final pal = widget.palette;
-    return _PauseTheme(
+    final opt = widget.options;
+    return PauseScope(
       palette: pal,
+      options: opt,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -132,72 +166,234 @@ class _PauseScreenState extends State<PauseScreen> {
         },
         child: Scaffold(
           backgroundColor: pal.bg,
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
-              child: Column(
-                children: [
-                  Text(
-                    widget.request.label,
-                    style: const TextStyle(color: Colors.white70, fontSize: 16),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _title,
-                    key: const Key('pauseTitle'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.bold,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              PauseBackground(palette: pal),
+              if (!pal.hasImage && !opt.reduceMotion)
+                IgnorePointer(
+                  child: ClockBuilder(
+                    running: true,
+                    builder: (_, s) => CustomPaint(
+                      painter: AmbientPainter(s, pal.accent),
+                      size: Size.infinite,
                     ),
                   ),
-                  Expanded(child: Center(child: _middle())),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: FilledButton(
-                      key: const Key('pauseGoBack'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: pal.back,
-                        foregroundColor: pal.bg,
-                      ),
-                      onPressed: widget.onGoBack,
-                      child: const Text(
-                        'Go back',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                ),
+              SafeArea(
+                child: opt.isCard
+                    ? LayoutBuilder(
+                        builder: (context, box) => Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: 440,
+                              maxHeight: box.maxHeight - 24,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              child: Enter(rise: 28, child: _card(pal)),
+                            ),
+                          ),
                         ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+                        child: _fullColumn(pal),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: FilledButton(
-                      key: const Key('pauseContinue'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white24,
-                        disabledBackgroundColor: Colors.white12,
-                        foregroundColor: Colors.white,
-                        disabledForegroundColor: Colors.white38,
-                      ),
-                      onPressed: _canContinue
-                          ? () => widget.onContinue(_reason)
-                          : null,
-                      child: Text(
-                        _continueText,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(PausePalette pal) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: pal.card.withValues(alpha: 0.88),
+      borderRadius: BorderRadius.circular(28),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x66000000),
+          blurRadius: 40,
+          offset: Offset(0, 16),
+        ),
+      ],
+    ),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Enter(delayMs: 60, rise: 12, child: _header()),
+          const SizedBox(height: 8),
+          Enter(delayMs: 120, rise: 12, child: _visual()),
+          const SizedBox(height: 14),
+          Enter(delayMs: 200, rise: 12, child: _footer(pal)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _fullColumn(PausePalette pal) => Column(
+    children: [
+      Enter(delayMs: 40, rise: 12, child: _header()),
+      Expanded(
+        child: Enter(delayMs: 100, rise: 12, child: Center(child: _visual())),
+      ),
+      Enter(delayMs: 180, rise: 12, child: _footer(pal)),
+    ],
+  );
+
+  Widget _header() {
+    final sub = _subtitle;
+    return Column(
+      children: [
+        Text(
+          widget.request.label,
+          style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 14),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _title,
+          key: const Key('pauseTitle'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+          ),
+        ),
+        if (sub.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            sub,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 15),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _footer(PausePalette pal) {
+    final r = widget.request;
+    final showStats = widget.options.showStats;
+    final minutes = r.minutesToday;
+    return Column(
+      children: [
+        if (_total > 0) _ProgressBar(fraction: (_total - _remaining) / _total),
+        if (showStats) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              if (minutes != null)
+                Expanded(
+                  child: _Stat(
+                    key: const Key('statUsage'),
+                    label: "Today's usage",
+                    value: minutes <= 0
+                        ? 'Under a minute'
+                        : minutes < 60
+                        ? '$minutes mins'
+                        : '${minutes ~/ 60} h ${minutes % 60} min',
+                  ),
+                ),
+              Expanded(
+                child: _Stat(
+                  key: const Key('statOpens'),
+                  label: 'Opens today',
+                  value: r.opensToday == 1 ? '1 time' : '${r.opensToday} times',
+                  alignEnd: minutes != null,
+                  center: minutes == null,
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: FilledButton(
+            key: const Key('pauseGoBack'),
+            style: FilledButton.styleFrom(
+              backgroundColor: pal.back,
+              foregroundColor: pal.onBack,
+            ),
+            onPressed: widget.onGoBack,
+            child: const Text(
+              'Go back',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _continueButton(pal),
+      ],
+    );
+  }
+
+  /// A ghost pill that fills left to right while the countdown runs, then turns solid.
+  Widget _continueButton(PausePalette pal) {
+    final enabled = _canContinue;
+    final frac = _total > 0
+        ? ((_total - _remaining) / _total).clamp(0.0, 1.0)
+        : 0.0;
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: FilledButton(
+        key: const Key('pauseContinue'),
+        style: FilledButton.styleFrom(
+          padding: EdgeInsets.zero,
+          backgroundColor: lighten(pal.accent, 0.55),
+          foregroundColor: pal.onBack,
+          disabledBackgroundColor: Colors.transparent,
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.78),
+          side: enabled
+              ? null
+              : BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+        ),
+        onPressed: enabled ? () => widget.onContinue(_reason) : null,
+        child: SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: Stack(
+              children: [
+                if (!enabled)
+                  Positioned.fill(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: frac),
+                      duration: const Duration(milliseconds: 900),
+                      builder: (_, v, _) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: v,
+                          heightFactor: 1,
+                          child: ColoredBox(
+                            color: Colors.white.withValues(alpha: 0.14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Center(
+                  child: Text(
+                    _continueText,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -206,316 +402,99 @@ class _PauseScreenState extends State<PauseScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-
-class _BigNumber extends StatelessWidget {
-  const _BigNumber(this.n);
-  final int n;
-  @override
-  Widget build(BuildContext context) => Text(
-    n > 0 ? '$n' : '',
-    key: const Key('pauseNumber'),
-    style: const TextStyle(
-      color: Colors.white,
-      fontSize: 54,
-      fontWeight: FontWeight.bold,
-    ),
-  );
-}
-
-/// Circle that grows and shrinks every 4 s with a "Breathe in / out" hint.
-class _Breathing extends StatefulWidget {
-  const _Breathing({required this.remaining});
-  final int remaining;
-  @override
-  State<_Breathing> createState() => _BreathingState();
-}
-
-class _BreathingState extends State<_Breathing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 4),
-    lowerBound: 0.62,
-  )..repeat(reverse: true);
-  bool _in = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addStatusListener((s) {
-      if (s == AnimationStatus.completed || s == AnimationStatus.dismissed) {
-        if (mounted) setState(() => _in = s == AnimationStatus.dismissed);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
+/// Gradient or picture, with the scrim and optional soft blur for pictures.
+class PauseBackground extends StatelessWidget {
+  const PauseBackground({super.key, required this.palette});
+  final PausePalette palette;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: 150,
-          height: 150,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              AnimatedBuilder(
-                animation: _c,
-                builder: (_, _) => Transform.scale(
-                  scale: _c.value,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _accent(context).withValues(alpha: 0.78),
-                    ),
-                  ),
-                ),
-              ),
-              _BigNumber(widget.remaining),
-            ],
-          ),
+    final gradient = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [palette.bgTop, palette.bg],
         ),
-        const SizedBox(height: 24),
-        Text(
-          _in ? 'Breathe in' : 'Breathe out',
-          style: const TextStyle(color: Colors.white70, fontSize: 15),
+      ),
+    );
+    if (!palette.hasImage) return gradient;
+    final fit = palette.fit;
+    final custom = fit == 'custom';
+    final align = Alignment(
+      custom ? palette.panX : 0,
+      custom ? palette.panY : 0,
+    );
+    // fill / custom: cover the screen (custom zooms in about the pan point, so the pan value
+    // slides the picture from one edge to the other); fit: the whole picture; stretch: distorts.
+    Widget img = Image.file(
+      File(palette.image),
+      fit: switch (fit) {
+        'fit' => BoxFit.contain,
+        'stretch' => BoxFit.fill,
+        _ => BoxFit.cover,
+      },
+      alignment: align,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => gradient,
+    );
+    if (custom && palette.zoom > 1) {
+      img = Transform.scale(
+        key: const Key('imageZoomed'),
+        scale: palette.zoom,
+        alignment: align,
+        child: img,
+      );
+    }
+    if (palette.blur) {
+      img = ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: fit == 'fit' ? img : Transform.scale(scale: 1.08, child: img),
+      );
+    }
+    img = ClipRect(child: img);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: palette.bg),
+        img,
+        ColoredBox(
+          key: const Key('imageScrim'),
+          color: Colors.black.withValues(alpha: palette.dim),
         ),
       ],
     );
   }
 }
 
-/// In 4 s, hold 4 s, out 4 s, hold 4 s.
-class _BoxBreathing extends StatefulWidget {
-  const _BoxBreathing();
-  @override
-  State<_BoxBreathing> createState() => _BoxBreathingState();
-}
-
-class _BoxBreathingState extends State<_BoxBreathing>
-    with SingleTickerProviderStateMixin {
-  static const _names = ['Breathe in', 'Hold', 'Breathe out', 'Hold'];
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 16),
-  )..repeat();
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.fraction});
+  final double fraction;
 
   @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _c,
-    builder: (_, _) {
-      final t = _c.value * 16;
-      final p = math.min(3, t ~/ 4);
-      final into = t - p * 4;
-      final scale = switch (p) {
-        0 => 0.6 + 0.4 * (into / 4),
-        1 => 1.0,
-        2 => 1.0 - 0.4 * (into / 4),
-        _ => 0.6,
-      };
-      final secs = (4 - into.floor()).clamp(1, 4);
-      return SizedBox(
-        width: 170,
-        height: 170,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Transform.scale(
-              scale: scale,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  color: _accent(context).withValues(alpha: 0.78),
-                ),
-              ),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$secs',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 44,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  _names[p],
-                  key: const Key('boxPhase'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-class _IntentChoices extends StatelessWidget {
-  const _IntentChoices({required this.chosen, required this.onChosen});
-  final String? chosen;
-  final ValueChanged<String> onChosen;
-
-  static const reasons = [
-    'Message someone',
-    'Look something up',
-    'Relax or fun',
-    'Just checking',
-  ];
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final r in reasons)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton(
-              key: Key('reason_$r'),
-              style: FilledButton.styleFrom(
-                backgroundColor: chosen == r
-                    ? _accent(context)
-                    : Colors.white12,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => onChosen(r),
-              child: Text(
-                r,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
-}
-
-/// Opens today. Minutes in the app are not available on iOS (Apple keeps that data sandboxed).
-class _TimeCheck extends StatelessWidget {
-  const _TimeCheck({required this.opens, required this.label});
-  final int opens;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        '$opens',
-        key: const Key('timeCheckCount'),
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 72,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      Text(
-        opens == 1
-            ? 'time you opened $label today'
-            : 'times you opened $label today',
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.white70, fontSize: 18),
-      ),
-    ],
-  );
-}
-
-/// Press and hold a ring for 3 s. Releasing early resets it.
-class _HoldRing extends StatefulWidget {
-  const _HoldRing({required this.done, required this.onDone});
-  final bool done;
-  final VoidCallback onDone;
-  @override
-  State<_HoldRing> createState() => _HoldRingState();
-}
-
-class _HoldRingState extends State<_HoldRing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 3))
-        ..addStatusListener((s) {
-          if (s == AnimationStatus.completed) widget.onDone();
-        });
-  bool _holding = false;
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  void _start() {
-    if (widget.done) return;
-    setState(() => _holding = true);
-    _c.forward(from: 0);
-  }
-
-  void _stop() {
-    if (widget.done) return;
-    _c.stop();
-    _c.value = 0;
-    setState(() => _holding = false);
-  }
-
-  @override
-  // A raw Listener, not a GestureDetector: tap/long-press recognizers cancel the press after
-  // 500 ms or a small drift, which would reset the ring mid-hold.
-  Widget build(BuildContext context) => Listener(
-    key: const Key('holdRing'),
-    behavior: HitTestBehavior.opaque,
-    onPointerDown: (_) => _start(),
-    onPointerUp: (_) => _stop(),
-    onPointerCancel: (_) => _stop(),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(2),
     child: SizedBox(
-      width: 190,
-      height: 190,
+      height: 4,
       child: Stack(
-        alignment: Alignment.center,
         children: [
-          AnimatedBuilder(
-            animation: _c,
-            builder: (_, _) => CustomPaint(
-              size: const Size(190, 190),
-              painter: _RingPainter(
-                widget.done ? 1 : _c.value,
-                _accent(context),
-              ),
-            ),
+          Positioned.fill(
+            child: ColoredBox(color: Colors.white.withValues(alpha: 0.14)),
           ),
-          Text(
-            widget.done
-                ? 'Done'
-                : (_holding ? 'Keep holding' : 'Press and hold'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
+          Positioned.fill(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: fraction.clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 900),
+              builder: (_, v, _) => Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  key: const Key('pauseProgress'),
+                  widthFactor: v,
+                  heightFactor: 1,
+                  child: const ColoredBox(color: Colors.white),
+                ),
+              ),
             ),
           ),
         ],
@@ -524,95 +503,43 @@ class _HoldRingState extends State<_HoldRing>
   );
 }
 
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.progress, this.color);
-  final double progress;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(5, 5, size.width - 10, size.height - 10);
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..color = Colors.white24;
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    canvas.drawOval(rect, track);
-    canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * progress, false, arc);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress || old.color != color;
-}
-
-class _Quote extends StatefulWidget {
-  const _Quote();
-  @override
-  State<_Quote> createState() => _QuoteState();
-}
-
-class _QuoteState extends State<_Quote> {
-  static const quotes = [
-    'You can do anything, but not everything.',
-    'What you pay attention to grows.',
-    'Almost everything will work again if you unplug it for a few minutes.',
-    "Don't confuse being busy with being productive.",
-    'The present moment is the only time over which we have dominion.',
-    'Do less, but better.',
-    'Your attention is the most valuable thing you own.',
-    'Rest is not idleness.',
-    'Be where your feet are.',
-    'Small choices, repeated, become who you are.',
-    'Is this how you want to spend the next ten minutes?',
-    'Nothing here is urgent. Breathe first.',
-  ];
-  late final String _q = quotes[math.Random().nextInt(quotes.length)];
-
-  @override
-  Widget build(BuildContext context) => Text(
-    'â€œ$_qâ€',
-    key: const Key('quoteText'),
-    textAlign: TextAlign.center,
-    style: const TextStyle(
-      color: Colors.white,
-      fontSize: 26,
-      fontStyle: FontStyle.italic,
-      height: 1.25,
-    ),
-  );
-}
-
-class _Alternative extends StatelessWidget {
-  const _Alternative({required this.label, required this.text});
+class _Stat extends StatelessWidget {
+  const _Stat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
+    this.center = false,
+  });
   final String label;
-  final String text;
+  final String value;
+  final bool alignEnd;
+  final bool center;
+
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        'Before you open $label:',
-        style: const TextStyle(color: Colors.white70, fontSize: 18),
-      ),
-      const SizedBox(height: 16),
-      Text(
-        text.isEmpty
-            ? 'Stretch, drink some water, or message someone you care about.'
-            : text,
-        key: const Key('alternativeText'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 26,
-          fontWeight: FontWeight.bold,
-          height: 1.1,
+  Widget build(BuildContext context) {
+    final align = center
+        ? CrossAxisAlignment.center
+        : alignEnd
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.start;
+    return Column(
+      crossAxisAlignment: align,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 12),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
 }

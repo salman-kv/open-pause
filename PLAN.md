@@ -208,3 +208,40 @@ plus a custom hue slider, and three pause-screen backgrounds (navy, tinted, blac
 preview. The accent and background also colour the native Android pause screen. Swift store and
 channel carry the same settings (uncompiled). Ideas not built: per-app styles, light pause
 screens, custom backgrounds or images, fonts.
+
+## 13. Mindful theme, photo backgrounds, animation upgrade (2026-12-16)
+
+Reference: a "Mindful Pause" style screen (pure black, dark grey cards with thin borders, a centred
+pause card over a background picture, thin progress bar, stats row, white pill button).
+
+Flutter side (done, widget-tested only, not yet run on a device):
+- New defaults: dark theme, black pause background, soft lavender accent (Mist). Pure-black dark
+  scheme, thin-bordered dark cards, pill buttons.
+- Pause screen: "Card" layout (centred dark card) or "Full screen"; progress bar; stats row
+  (today's usage and opens; iOS shows opens only); white "Go back" pill and an outlined "Continue"
+  pill that fills while the countdown runs; fade/slide entrance; ambient accent glow.
+- Backgrounds: Black, Charcoal, Midnight, Dusk, Forest, Tinted, or the user's own photo
+  (gallery, darkness 0-90 %, soft blur on/off). The photo is copied into app storage.
+- Appearance tab: live preview of the real pause card, theme, accent presets plus hue slider,
+  background tiles, layout, stats switch, breathing pace (balanced/calm/deep), haptics, reduce motion.
+- Styles tab: pause-length slider (5-60 s) instead of chips. Two more styles: Look away (20 s) and
+  Tiny challenge (a quick sum). Ten styles in total.
+- All animations are redrawn: breathing orb with glow and ripples, box breathing with a travelling
+  light, drifting rings for Look away, a drawn ring for Hold, count-up for Time check.
+
+Swift side (written, uncompiled): the same new settings in `SharedStore` and the channel, plus
+`setBackgroundImage` / `clearBackgroundImage` (photo copied into the App Group container).
+
+Still to do: the native Android pause screen (Kotlin) has to be matched to this design and
+checked against the Flutter one; verify everything on the Samsung phone, light pause screens,
+per-app styles, TalkBack and large-font checks, compile the Swift on a Mac.
+
+Update 2026-12-16 (device check): the native Android pause screen now follows this design and was
+checked on the Samsung phone (see TEST_REPORT checks 55-62). Poppins is bundled and used in both the
+Flutter app and the native pause screen. Remaining: full-screen layout, haptics, reduce motion,
+TalkBack and large fonts on the device; the cold-start delay (Android reports a launch about 1 s late;
+the optional Accessibility "fast mode" is the known fix); iOS Swift still uncompiled.
+
+Update 2026-12-16 (photo size): tap the photo in Appearance to open it full screen; pinch to zoom, drag to
+move, or pick Fill / Fit / Stretch. Same settings on Android, Flutter and the Swift store. See
+TEST_REPORT 63-68.

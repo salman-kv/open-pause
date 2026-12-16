@@ -68,8 +68,31 @@ final class OpenPauseChannel {
             if let v = args["accentColor"] as? Int { store.accentColor = v }
             if let v = args["pauseBackground"] as? String { store.pauseBackground = v }
             if let v = args["themeMode"] as? String { store.themeMode = v }
+            if let v = args["breathPace"] as? String { store.breathPace = v }
+            if let v = args["haptics"] as? Bool { store.haptics = v }
+            if let v = args["reduceMotion"] as? Bool { store.reduceMotion = v }
+            if let v = args["pauseLayout"] as? String { store.pauseLayout = v }
+            if let v = args["imageDim"] as? Int { store.imageDim = v }
+            if let v = args["imageBlur"] as? Bool { store.imageBlur = v }
+            if let v = args["imageFit"] as? String { store.imageFit = v }
+            if let v = args["imageZoom"] as? Int { store.imageZoom = v }
+            if let v = args["imageX"] as? Int { store.imageX = v }
+            if let v = args["imageY"] as? Int { store.imageY = v }
+            if let v = args["showStats"] as? Bool { store.showStats = v }
             if let v = args["alternativeText"] as? String { store.alternativeText = v }
             applyShield()  // shield text depends on style/alternative
+            result(configMap())
+
+        case "setBackgroundImage":
+            // The picked file comes from image_picker's temporary folder; keep our own copy.
+            if let path = args["path"] as? String, store.importBackground(from: URL(fileURLWithPath: path)) {
+                result(configMap())
+            } else {
+                result(FlutterError(code: "image", message: "Could not use that photo", details: nil))
+            }
+
+        case "clearBackgroundImage":
+            store.clearBackground()
             result(configMap())
 
         case "startProtection":
@@ -139,6 +162,18 @@ final class OpenPauseChannel {
             "accentColor": store.accentColor,
             "pauseBackground": store.pauseBackground,
             "themeMode": store.themeMode,
+            "breathPace": store.breathPace,
+            "haptics": store.haptics,
+            "reduceMotion": store.reduceMotion,
+            "pauseLayout": store.pauseLayout,
+            "backgroundImage": store.backgroundImage,
+            "imageDim": store.imageDim,
+            "imageBlur": store.imageBlur,
+            "imageFit": store.imageFit,
+            "imageZoom": store.imageZoom,
+            "imageX": store.imageX,
+            "imageY": store.imageY,
+            "showStats": store.showStats,
             "alternativeText": store.alternativeText,
             "screenTimeSelected": store.selectionCount(),
         ]

@@ -52,10 +52,56 @@ class PauseConfig {
     this.alternativeText = '',
     this.screenTimeSelected = 0,
     this.pauseStyles = const ['breathing'],
-    this.accentColor = 0xFF3E7CB1,
-    this.pauseBackground = 'navy',
-    this.themeMode = 'system',
+    this.accentColor = 0xFFCFCBF2,
+    this.pauseBackground = 'black',
+    this.themeMode = 'dark',
+    this.breathPace = 'balanced',
+    this.haptics = true,
+    this.reduceMotion = false,
+    this.pauseLayout = 'card',
+    this.backgroundImage = '',
+    this.imageDim = 55,
+    this.imageBlur = true,
+    this.imageFit = 'fill',
+    this.imageZoom = 100,
+    this.imageX = 0,
+    this.imageY = 0,
+    this.showStats = true,
   });
+
+  /// 'card' (a centred dark card, like a dialog) or 'full' (the whole screen).
+  final String pauseLayout;
+
+  /// Path of the user's own background picture ('' = none). Used when [pauseBackground] is 'image'.
+  final String backgroundImage;
+
+  /// How much the picture is darkened so text stays readable, 0..90 percent.
+  final int imageDim;
+
+  /// Soften the picture.
+  final bool imageBlur;
+
+  /// How the picture fills the screen: 'fill', 'fit', 'stretch' or 'custom'.
+  final String imageFit;
+
+  /// Zoom for the 'custom' fit, 100..300 percent.
+  final int imageZoom;
+
+  /// Pan for the 'custom' fit, -100..100 (left..right and top..bottom).
+  final int imageX;
+  final int imageY;
+
+  /// Show "Today's usage" and "Opens today" on the pause screen.
+  final bool showStats;
+
+  /// Breathing pace: balanced (4 s in, 4 s out), calm (4 in, 6 out) or deep (5 in, 5 out).
+  final String breathPace;
+
+  /// Soft vibration on breathing phase changes and when a hold or challenge completes.
+  final bool haptics;
+
+  /// Calm static visuals instead of continuous motion.
+  final bool reduceMotion;
 
   /// Styles to rotate through. More than one means a random one on each pause.
   final List<String> pauseStyles;
@@ -96,9 +142,22 @@ class PauseConfig {
       final l = ((m['pauseStyles'] as List?) ?? const []).cast<String>();
       return l.isEmpty ? [(m['pauseStyle'] as String?) ?? 'breathing'] : l;
     })(),
-    accentColor: ((m['accentColor'] as num?)?.toInt() ?? 0xFF3E7CB1) & 0xFFFFFFFF,
-    pauseBackground: (m['pauseBackground'] as String?) ?? 'navy',
-    themeMode: (m['themeMode'] as String?) ?? 'system',
+    accentColor:
+        ((m['accentColor'] as num?)?.toInt() ?? 0xFFCFCBF2) & 0xFFFFFFFF,
+    pauseBackground: (m['pauseBackground'] as String?) ?? 'black',
+    themeMode: (m['themeMode'] as String?) ?? 'dark',
+    pauseLayout: (m['pauseLayout'] as String?) ?? 'card',
+    backgroundImage: (m['backgroundImage'] as String?) ?? '',
+    imageDim: ((m['imageDim'] as num?)?.toInt() ?? 55).clamp(0, 90),
+    imageBlur: m['imageBlur'] != false,
+    imageFit: ((m['imageFit'] as String?) ?? 'fill'),
+    imageZoom: ((m['imageZoom'] as num?)?.toInt() ?? 100).clamp(100, 300),
+    imageX: ((m['imageX'] as num?)?.toInt() ?? 0).clamp(-100, 100),
+    imageY: ((m['imageY'] as num?)?.toInt() ?? 0).clamp(-100, 100),
+    showStats: m['showStats'] != false,
+    breathPace: (m['breathPace'] as String?) ?? 'balanced',
+    haptics: m['haptics'] != false,
+    reduceMotion: m['reduceMotion'] == true,
   );
 }
 
@@ -111,6 +170,7 @@ class PauseRequest {
     required this.seconds,
     this.alternative = '',
     this.opensToday = 1,
+    this.minutesToday,
   });
 
   /// Identifies the app (iOS: the Shortcuts app key, e.g. "instagram").
@@ -121,6 +181,9 @@ class PauseRequest {
   final String alternative;
   final int opensToday;
 
+  /// Minutes this app was in the foreground today; null where the platform cannot say (iOS).
+  final int? minutesToday;
+
   factory PauseRequest.fromMap(Map<dynamic, dynamic> m) => PauseRequest(
     pkg: (m['pkg'] as String?) ?? '',
     label: (m['label'] as String?) ?? 'the app',
@@ -128,6 +191,7 @@ class PauseRequest {
     seconds: (m['seconds'] as int?) ?? 10,
     alternative: (m['alternative'] as String?) ?? '',
     opensToday: (m['opensToday'] as int?) ?? 1,
+    minutesToday: m['minutesToday'] as int?,
   );
 }
 
@@ -168,7 +232,24 @@ abstract class PausePlatformService {
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
+    String? breathPace,
+    bool? haptics,
+    bool? reduceMotion,
+    String? pauseLayout,
+    int? imageDim,
+    bool? imageBlur,
+    String? imageFit,
+    int? imageZoom,
+    int? imageX,
+    int? imageY,
+    bool? showStats,
   });
+
+  /// Keeps a copy of the picked picture and uses it as the pause background.
+  Future<PauseConfig> setBackgroundImage(String path);
+
+  /// Deletes the picture; the pause background falls back to black.
+  Future<PauseConfig> clearBackgroundImage();
   Future<void> startProtection();
   Future<void> stopProtection();
   Future<bool> isProtectionRunning();
@@ -244,6 +325,17 @@ class MethodChannelPauseService implements PausePlatformService {
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
+    String? breathPace,
+    bool? haptics,
+    bool? reduceMotion,
+    String? pauseLayout,
+    int? imageDim,
+    bool? imageBlur,
+    String? imageFit,
+    int? imageZoom,
+    int? imageX,
+    int? imageY,
+    bool? showStats,
   }) async {
     final res = await _ch.invokeMapMethod<dynamic, dynamic>('saveConfig', {
       'monitored': ?monitored?.toList(),
@@ -255,9 +347,34 @@ class MethodChannelPauseService implements PausePlatformService {
       'accentColor': ?accentColor,
       'pauseBackground': ?pauseBackground,
       'themeMode': ?themeMode,
+      'breathPace': ?breathPace,
+      'haptics': ?haptics,
+      'reduceMotion': ?reduceMotion,
+      'pauseLayout': ?pauseLayout,
+      'imageDim': ?imageDim,
+      'imageBlur': ?imageBlur,
+      'imageFit': ?imageFit,
+      'imageZoom': ?imageZoom,
+      'imageX': ?imageX,
+      'imageY': ?imageY,
+      'showStats': ?showStats,
     });
     return PauseConfig.fromMap(res ?? {});
   }
+
+  @override
+  Future<PauseConfig> setBackgroundImage(String path) async =>
+      PauseConfig.fromMap(
+        await _ch.invokeMapMethod<dynamic, dynamic>('setBackgroundImage', {
+              'path': path,
+            }) ??
+            {},
+      );
+
+  @override
+  Future<PauseConfig> clearBackgroundImage() async => PauseConfig.fromMap(
+    await _ch.invokeMapMethod<dynamic, dynamic>('clearBackgroundImage') ?? {},
+  );
 
   @override
   Future<void> startProtection() => _ch.invokeMethod('startProtection');

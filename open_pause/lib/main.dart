@@ -4,7 +4,11 @@ import 'app.dart';
 import 'core/platform/pause_platform_service.dart';
 import 'core/state/app_controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(OpenPauseApp(controller: AppController(MethodChannelPauseService())));
+  final controller = AppController(MethodChannelPauseService());
+  // Read the saved settings before the first frame so the app opens in the user's own theme
+  // and accent colour instead of flashing the default look first (the call takes a few ms).
+  await controller.refresh();
+  runApp(OpenPauseApp(controller: controller));
 }

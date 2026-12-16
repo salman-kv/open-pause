@@ -66,7 +66,43 @@ class PausePlatformPlugin(
                     call.argument<Number>("accentColor")?.let { config.accentColor = it.toInt() }
                     call.argument<String>("pauseBackground")?.let { config.pauseBackground = it }
                     call.argument<String>("themeMode")?.let { config.themeMode = it }
+                    call.argument<String>("pauseLayout")?.let { config.pauseLayout = it }
+                    call.argument<Number>("imageDim")?.let { config.imageDim = it.toInt() }
+                    call.argument<Boolean>("imageBlur")?.let { config.imageBlur = it }
+                    call.argument<String>("imageFit")?.let { config.imageFit = it }
+                    call.argument<Number>("imageZoom")?.let { config.imageZoom = it.toInt() }
+                    call.argument<Number>("imageX")?.let { config.imageX = it.toInt() }
+                    call.argument<Number>("imageY")?.let { config.imageY = it.toInt() }
+                    call.argument<Boolean>("showStats")?.let { config.showStats = it }
+                    call.argument<String>("breathPace")?.let { config.breathPace = it }
+                    call.argument<Boolean>("haptics")?.let { config.haptics = it }
+                    call.argument<Boolean>("reduceMotion")?.let { config.reduceMotion = it }
                     call.argument<String>("alternativeText")?.let { config.alternativeText = it }
+                    ProtectionService.controller?.refreshBackground()
+                    result.success(configMap())
+                }
+                "setBackgroundImage" -> {
+                    // Flutter hands over the picked (already downscaled) picture; keep our own copy
+                    // under a new name so caches never show a stale picture.
+                    val src = java.io.File(call.argument<String>("path") ?: "")
+                    if (!src.isFile) {
+                        result.error("bad_path", "Picture not found", null)
+                    } else {
+                        val old = config.backgroundImage
+                        val dst = java.io.File(context.filesDir, "pause_bg_${System.currentTimeMillis()}.jpg")
+                        src.copyTo(dst, overwrite = true)
+                        config.backgroundImage = dst.absolutePath
+                        config.pauseBackground = "image"
+                        if (old.isNotEmpty()) java.io.File(old).delete()
+                        ProtectionService.controller?.refreshBackground()
+                        result.success(configMap())
+                    }
+                }
+                "clearBackgroundImage" -> {
+                    val old = config.backgroundImage
+                    if (old.isNotEmpty()) java.io.File(old).delete()
+                    config.backgroundImage = ""
+                    if (config.pauseBackground == "image") config.pauseBackground = "black"
                     result.success(configMap())
                 }
                 "startProtection" -> {
@@ -103,6 +139,18 @@ class PausePlatformPlugin(
         "accentColor" to config.accentColor,
         "pauseBackground" to config.pauseBackground,
         "themeMode" to config.themeMode,
+        "pauseLayout" to config.pauseLayout,
+        "backgroundImage" to config.backgroundImage,
+        "imageDim" to config.imageDim,
+        "imageBlur" to config.imageBlur,
+        "imageFit" to config.imageFit,
+        "imageZoom" to config.imageZoom,
+        "imageX" to config.imageX,
+        "imageY" to config.imageY,
+        "showStats" to config.showStats,
+        "breathPace" to config.breathPace,
+        "haptics" to config.haptics,
+        "reduceMotion" to config.reduceMotion,
         "alternativeText" to config.alternativeText,
         "protectionEnabled" to config.protectionEnabled,
     )

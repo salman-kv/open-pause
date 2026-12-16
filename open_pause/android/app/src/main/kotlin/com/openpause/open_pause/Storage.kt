@@ -56,15 +56,81 @@ class ConfigStore(context: Context) {
         get() = prefs.getInt("accentColor", DEFAULT_ACCENT)
         set(value) = prefs.edit().putInt("accentColor", value or (0xFF shl 24)).apply()
 
-    /** Pause screen background: "navy", "tinted" (dark shade of the accent) or "black". */
+    /**
+     * Pause screen background: one of [BACKGROUNDS]. "image" uses [backgroundImage]; "tinted" is a
+     * dark shade of the accent; the others are fixed dark gradients ("black" is the default).
+     */
     var pauseBackground: String
-        get() = prefs.getString("pauseBackground", "navy")?.takeIf { it in BACKGROUNDS } ?: "navy"
-        set(value) = prefs.edit().putString("pauseBackground", if (value in BACKGROUNDS) value else "navy").apply()
+        get() = prefs.getString("pauseBackground", "black")?.takeIf { it in BACKGROUNDS } ?: "black"
+        set(value) = prefs.edit().putString("pauseBackground", if (value in BACKGROUNDS) value else "black").apply()
+
+    /** Absolute path of the user's own background picture ("" = none). A copy kept in app storage. */
+    var backgroundImage: String
+        get() = prefs.getString("backgroundImage", "") ?: ""
+        set(value) = prefs.edit().putString("backgroundImage", value).apply()
+
+    /** How much the picture is darkened so text stays readable, 0..90 (percent). */
+    var imageDim: Int
+        get() = prefs.getInt("imageDim", 55)
+        set(value) = prefs.edit().putInt("imageDim", value.coerceIn(0, 90)).apply()
+
+    /**
+     * How the picture fills the screen: "fill" (cover, cropped), "fit" (whole picture, bars if the
+     * shape differs), "stretch" (fills exactly, may distort) or "custom" (fill, then [imageZoom] and pan).
+     */
+    var imageFit: String
+        get() = prefs.getString("imageFit", "fill")?.takeIf { it in FITS } ?: "fill"
+        set(value) = prefs.edit().putString("imageFit", if (value in FITS) value else "fill").apply()
+
+    /** Extra zoom for the "custom" fit, 100..300 (percent). */
+    var imageZoom: Int
+        get() = prefs.getInt("imageZoom", 100)
+        set(value) = prefs.edit().putInt("imageZoom", value.coerceIn(100, 300)).apply()
+
+    /** Pan for the "custom" fit, -100..100: -100 shows the left edge, 100 the right edge. */
+    var imageX: Int
+        get() = prefs.getInt("imageX", 0)
+        set(value) = prefs.edit().putInt("imageX", value.coerceIn(-100, 100)).apply()
+
+    /** Pan for the "custom" fit, -100..100: -100 shows the top edge, 100 the bottom edge. */
+    var imageY: Int
+        get() = prefs.getInt("imageY", 0)
+        set(value) = prefs.edit().putInt("imageY", value.coerceIn(-100, 100)).apply()
+
+    /** Soften the picture (cheap: it is decoded small and scaled up). */
+    var imageBlur: Boolean
+        get() = prefs.getBoolean("imageBlur", true)
+        set(value) = prefs.edit().putBoolean("imageBlur", value).apply()
+
+    /** "card" (a centred dark card with the stats, like a dialog) or "full" (the whole screen). */
+    var pauseLayout: String
+        get() = prefs.getString("pauseLayout", "card")?.takeIf { it == "card" || it == "full" } ?: "card"
+        set(value) = prefs.edit().putString("pauseLayout", if (value == "full") "full" else "card").apply()
+
+    /** Show "Today's usage" and "Opens today" on the pause screen. */
+    var showStats: Boolean
+        get() = prefs.getBoolean("showStats", true)
+        set(value) = prefs.edit().putBoolean("showStats", value).apply()
 
     /** App theme: "system", "light" or "dark" (only the Flutter app uses this). */
     var themeMode: String
-        get() = prefs.getString("themeMode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
-        set(value) = prefs.edit().putString("themeMode", if (value in setOf("system", "light", "dark")) value else "system").apply()
+        get() = prefs.getString("themeMode", "dark")?.takeIf { it in setOf("system", "light", "dark") } ?: "dark"
+        set(value) = prefs.edit().putString("themeMode", if (value in setOf("system", "light", "dark")) value else "dark").apply()
+
+    /** Breathing pace: "balanced" (4 s in, 4 s out), "calm" (4 s in, 6 s out) or "deep" (5 s in, 5 s out). */
+    var breathPace: String
+        get() = prefs.getString("breathPace", "balanced")?.takeIf { it in PACES } ?: "balanced"
+        set(value) = prefs.edit().putString("breathPace", if (value in PACES) value else "balanced").apply()
+
+    /** Soft vibration when a breathing phase changes and when a hold or challenge is completed. */
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(value) = prefs.edit().putBoolean("haptics", value).apply()
+
+    /** Calm static visuals instead of continuous motion (also on when the system animations are off). */
+    var reduceMotion: Boolean
+        get() = prefs.getBoolean("reduceMotion", false)
+        set(value) = prefs.edit().putBoolean("reduceMotion", value).apply()
 
     var pauseSeconds: Int
         get() = prefs.getInt("pauseSeconds", 10)
@@ -82,36 +148,50 @@ class ConfigStore(context: Context) {
     /** Colours for the native pause screen, derived from the user's settings. */
     fun pauseColors(): PauseColors {
         val accent = accentColor
-        val bg = when (pauseBackground) {
-            "black" -> android.graphics.Color.BLACK
-            "tinted" -> android.graphics.Color.rgb(
-                (android.graphics.Color.red(accent) * 0.16).toInt() + 6,
-                (android.graphics.Color.green(accent) * 0.16).toInt() + 6,
-                (android.graphics.Color.blue(accent) * 0.16).toInt() + 6)
-            else -> android.graphics.Color.parseColor("#0F1B2D")
+        fun c(hex: String) = android.graphics.Color.parseColor(hex)
+        fun tint(f: Double, add: Int) = android.graphics.Color.rgb(
+            (android.graphics.Color.red(accent) * f).toInt() + add,
+            (android.graphics.Color.green(accent) * f).toInt() + add,
+            (android.graphics.Color.blue(accent) * f).toInt() + add)
+        // top -> bottom of the background gradient
+        val (top, bottom) = when (pauseBackground) {
+            "charcoal" -> c("#17171B") to c("#050506")
+            "midnight" -> c("#14213D") to c("#070B16")
+            "dusk" -> c("#2A1B3D") to c("#0B0713")
+            "forest" -> c("#14301F") to c("#050C08")
+            "tinted" -> tint(0.22, 8) to tint(0.08, 4)
+            "navy" -> c("#0F1B2D") to c("#0F1B2D")
+            else -> c("#000000") to c("#000000") // "black" and "image" (the picture sits on top)
         }
-        // Go back is the calm, encouraged choice: a light tint of the accent.
-        val back = android.graphics.Color.rgb(
-            (android.graphics.Color.red(accent) + (255 - android.graphics.Color.red(accent)) * 0.55).toInt(),
-            (android.graphics.Color.green(accent) + (255 - android.graphics.Color.green(accent)) * 0.55).toInt(),
-            (android.graphics.Color.blue(accent) + (255 - android.graphics.Color.blue(accent)) * 0.55).toInt())
-        return PauseColors(bg, accent, back)
+        // Go back is the calm, encouraged choice: a near-white pill tinted by the accent.
+        return PauseColors(bg = bottom, bgTop = top, accent = accent, back = lightenColor(accent, 0.86f))
     }
+
+    private fun lightenColor(c: Int, f: Float) = android.graphics.Color.rgb(
+        (android.graphics.Color.red(c) + (255 - android.graphics.Color.red(c)) * f).toInt(),
+        (android.graphics.Color.green(c) + (255 - android.graphics.Color.green(c)) * f).toInt(),
+        (android.graphics.Color.blue(c) + (255 - android.graphics.Color.blue(c)) * f).toInt())
 
     companion object {
         const val DEFAULT_ALTERNATIVE = "Stretch, drink some water, or message someone you care about."
-        val DEFAULT_ACCENT = android.graphics.Color.parseColor("#3E7CB1")
-        val BACKGROUNDS = setOf("navy", "tinted", "black")
+        /** Soft lilac: reads as white-ish on black, like the reference "mindful" look. */
+        val DEFAULT_ACCENT = android.graphics.Color.parseColor("#CFCBF2")
+        val BACKGROUNDS = setOf("black", "charcoal", "midnight", "dusk", "forest", "tinted", "navy", "image")
+        val PACES = setOf("balanced", "calm", "deep")
+        val FITS = setOf("fill", "fit", "stretch", "custom")
     }
 }
 
-class PauseColors(val bg: Int, val accent: Int, val back: Int)
+class PauseColors(val bg: Int, val bgTop: Int, val accent: Int, val back: Int)
 
 enum class PauseEventType { SHOWN, CONTINUED, WENT_BACK, DISMISSED }
 
 object PauseStyles {
     /** Must match the modules registered in [PauseModules]. */
-    val all = setOf("breathing", "quiet", "intent", "box", "timecheck", "hold", "quote", "alternative")
+    val all = setOf(
+        "breathing", "quiet", "intent", "box", "timecheck", "hold", "quote", "alternative",
+        "lookaway", "challenge",
+    )
 }
 
 /**

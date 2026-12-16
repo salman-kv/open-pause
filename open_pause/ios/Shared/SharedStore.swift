@@ -24,6 +24,7 @@ enum PauseStyles {
     /// Must match PauseStyles in Storage.kt and pauseStyles in home_screen.dart.
     static let all: Set<String> = [
         "breathing", "quiet", "intent", "box", "timecheck", "hold", "quote", "alternative",
+        "lookaway", "challenge",
     ]
 }
 
@@ -83,18 +84,132 @@ final class SharedStore {
 
     /// Accent colour as an ARGB int (shared with the Flutter app's theme and pause screens).
     var accentColor: Int {
-        get { (defaults.object(forKey: "accentColor") as? Int) ?? 0xFF3E7CB1 }
+        get { (defaults.object(forKey: "accentColor") as? Int) ?? 0xFFCFCBF2 }
         set { defaults.set(newValue | (0xFF << 24), forKey: "accentColor") }
     }
 
+    static let backgrounds = ["black", "charcoal", "midnight", "dusk", "forest", "tinted", "navy", "image"]
+
+    /// "image" only counts while a picture file exists; otherwise it reads as plain black.
     var pauseBackground: String {
-        get { defaults.string(forKey: "pauseBackground") ?? "navy" }
-        set { defaults.set(["navy", "tinted", "black"].contains(newValue) ? newValue : "navy", forKey: "pauseBackground") }
+        get {
+            let v = defaults.string(forKey: "pauseBackground") ?? "black"
+            let ok = SharedStore.backgrounds.contains(v) ? v : "black"
+            return ok == "image" && backgroundImage.isEmpty ? "black" : ok
+        }
+        set { defaults.set(SharedStore.backgrounds.contains(newValue) ? newValue : "black", forKey: "pauseBackground") }
     }
 
     var themeMode: String {
-        get { defaults.string(forKey: "themeMode") ?? "system" }
-        set { defaults.set(["system", "light", "dark"].contains(newValue) ? newValue : "system", forKey: "themeMode") }
+        get { defaults.string(forKey: "themeMode") ?? "dark" }
+        set { defaults.set(["system", "light", "dark"].contains(newValue) ? newValue : "dark", forKey: "themeMode") }
+    }
+
+    /// "card" (centred dark card) or "full" (whole screen).
+    var pauseLayout: String {
+        get { defaults.string(forKey: "pauseLayout") == "full" ? "full" : "card" }
+        set { defaults.set(newValue == "full" ? "full" : "card", forKey: "pauseLayout") }
+    }
+
+    /// Path of the user's background photo inside the App Group container ("" = none).
+    var backgroundImage: String {
+        get {
+            let p = defaults.string(forKey: "backgroundImage") ?? ""
+            return !p.isEmpty && FileManager.default.fileExists(atPath: p) ? p : ""
+        }
+        set { defaults.set(newValue, forKey: "backgroundImage") }
+    }
+
+    /// How dark the scrim over the photo is, 0...90 percent.
+    var imageDim: Int {
+        get { min(max((defaults.object(forKey: "imageDim") as? Int) ?? 55, 0), 90) }
+        set { defaults.set(min(max(newValue, 0), 90), forKey: "imageDim") }
+    }
+
+    var imageBlur: Bool {
+        get { defaults.object(forKey: "imageBlur") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "imageBlur") }
+    }
+
+    /// "fill", "fit", "stretch" or "custom" (fill, then zoom and pan).
+    var imageFit: String {
+        get {
+            let v = defaults.string(forKey: "imageFit") ?? "fill"
+            return ["fill", "fit", "stretch", "custom"].contains(v) ? v : "fill"
+        }
+        set { defaults.set(newValue, forKey: "imageFit") }
+    }
+
+    /// 100...300 percent, used by "custom".
+    var imageZoom: Int {
+        get { min(max((defaults.object(forKey: "imageZoom") as? Int) ?? 100, 100), 300) }
+        set { defaults.set(min(max(newValue, 100), 300), forKey: "imageZoom") }
+    }
+
+    /// -100...100: -100 shows the left edge, 100 the right edge.
+    var imageX: Int {
+        get { min(max((defaults.object(forKey: "imageX") as? Int) ?? 0, -100), 100) }
+        set { defaults.set(min(max(newValue, -100), 100), forKey: "imageX") }
+    }
+
+    /// -100...100: -100 shows the top edge, 100 the bottom edge.
+    var imageY: Int {
+        get { min(max((defaults.object(forKey: "imageY") as? Int) ?? 0, -100), 100) }
+        set { defaults.set(min(max(newValue, -100), 100), forKey: "imageY") }
+    }
+
+    var showStats: Bool {
+        get { defaults.object(forKey: "showStats") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "showStats") }
+    }
+
+    /// Where the background photo lives (shared container, so it survives app updates).
+    var containerDirectory: URL {
+        eventsURL.deletingLastPathComponent()
+    }
+
+    /// Copies a picked photo in, replaces any earlier one, and switches the background to it.
+    @discardableResult
+    func importBackground(from source: URL) -> Bool {
+        let fm = FileManager.default
+        let dest = containerDirectory.appendingPathComponent("pause_bg_\(Int(Date().timeIntervalSince1970)).jpg")
+        do {
+            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+            try fm.copyItem(at: source, to: dest)
+        } catch { return false }
+        removeBackgroundFile()
+        backgroundImage = dest.path
+        pauseBackground = "image"
+        return true
+    }
+
+    /// Deletes the photo and falls back to plain black if it was in use.
+    func clearBackground() {
+        let wasImage = defaults.string(forKey: "pauseBackground") == "image"
+        removeBackgroundFile()
+        backgroundImage = ""
+        if wasImage { pauseBackground = "black" }
+    }
+
+    private func removeBackgroundFile() {
+        let p = defaults.string(forKey: "backgroundImage") ?? ""
+        if !p.isEmpty { try? FileManager.default.removeItem(atPath: p) }
+    }
+
+    /// "balanced" (4 s in, 4 s out), "calm" (4 in, 6 out) or "deep" (5 in, 5 out).
+    var breathPace: String {
+        get { defaults.string(forKey: "breathPace") ?? "balanced" }
+        set { defaults.set(["balanced", "calm", "deep"].contains(newValue) ? newValue : "balanced", forKey: "breathPace") }
+    }
+
+    var haptics: Bool {
+        get { defaults.object(forKey: "haptics") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "haptics") }
+    }
+
+    var reduceMotion: Bool {
+        get { defaults.bool(forKey: "reduceMotion") }
+        set { defaults.set(newValue, forKey: "reduceMotion") }
     }
 
     var pauseSeconds: Int {
@@ -294,6 +409,11 @@ enum ShieldCopy {
             return ("A thought", "\u{201C}\(quotes.randomElement() ?? quotes[0])\u{201D}")
         case "alternative":
             return ("Maybe instead", alternative)
+        case "lookaway":
+            return ("Look away",
+                    "Look at something far away for 20 seconds, then decide about \(appName).")
+        case "challenge":
+            return ("Tiny challenge", "Open Open Pause to solve a quick sum before \(appName).")
         case "quiet", "hold":
             return ("Pause", "Do you really need \(appName) right now?")
         default:

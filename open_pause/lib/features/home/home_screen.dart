@@ -224,23 +224,25 @@ class _Hero extends StatelessWidget {
         : selected == 0
         ? 'Choose at least one app'
         : 'Switch on to start';
-    final fg = on ? scheme.onPrimary : scheme.onSurface;
+    final fg = scheme.onSurface;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 260),
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: on
+              ? scheme.primary.withValues(alpha: 0.35)
+              : scheme.outlineVariant.withValues(alpha: 0.7),
+        ),
         gradient: on
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  scheme.primary,
-                  Color.lerp(scheme.primary, scheme.tertiary, 0.6)!,
-                ],
+                colors: [scheme.tertiaryContainer, scheme.surfaceContainer],
               )
             : null,
-        color: on ? null : scheme.surfaceContainerHigh,
+        color: on ? null : scheme.surfaceContainer,
       ),
       child: Row(
         children: [
@@ -268,7 +270,8 @@ class _Hero extends StatelessWidget {
                   on ? 'Protection is on' : 'Protection is off',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: fg,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),

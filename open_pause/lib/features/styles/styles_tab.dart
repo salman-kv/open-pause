@@ -91,22 +91,9 @@ class StylesTab extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              _SectionCard(
-                title: 'Pause length',
-                subtitle: 'How long you wait before Continue unlocks.',
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final s in const [5, 10, 15, 30])
-                      ChoiceChip(
-                        key: Key('pause_$s'),
-                        label: Text('${s}s'),
-                        selected: cfg.pauseSeconds == s,
-                        onSelected: (_) => controller.setPauseSeconds(s),
-                      ),
-                  ],
-                ),
+              _DurationCard(
+                seconds: cfg.pauseSeconds,
+                onChanged: controller.setPauseSeconds,
               ),
               const SizedBox(height: 12),
               _SectionCard(
@@ -145,11 +132,20 @@ class StylesTab extends StatelessWidget {
             seconds: 5,
             alternative: cfg.alternativeText,
             opensToday: 3,
+            minutesToday: 18,
           ),
           palette: PausePalette.from(
             accent: cfg.accentColor,
             background: cfg.pauseBackground,
+            image: cfg.backgroundImage,
+            dim: cfg.imageDim,
+            blur: cfg.imageBlur,
+            fit: cfg.imageFit,
+            zoom: cfg.imageZoom,
+            panX: cfg.imageX,
+            panY: cfg.imageY,
           ),
+          options: PauseOptions.fromConfig(cfg),
           onGoBack: () => Navigator.of(ctx).pop(),
           onContinue: (_) => Navigator.of(ctx).pop(),
         ),
@@ -316,7 +312,7 @@ class _StyleCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         info.blurb,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: text.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
@@ -329,6 +325,70 @@ class _StyleCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Pause duration": a slider card like the reference (5s ---- 60s).
+class _DurationCard extends StatefulWidget {
+  const _DurationCard({required this.seconds, required this.onChanged});
+  final int seconds;
+  final Future<void> Function(int) onChanged;
+
+  @override
+  State<_DurationCard> createState() => _DurationCardState();
+}
+
+class _DurationCardState extends State<_DurationCard> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final value = (_drag ?? widget.seconds.toDouble()).clamp(5.0, 60.0);
+    final n = value.round();
+    return _SectionCard(
+      title: 'Pause duration',
+      subtitle: 'How long you wait before Continue unlocks.',
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text('5s', style: text.bodySmall),
+              Expanded(
+                child: Slider(
+                  key: const Key('pauseSecondsSlider'),
+                  value: value,
+                  min: 5,
+                  max: 60,
+                  divisions: 11,
+                  onChanged: (v) => setState(() => _drag = v),
+                  onChangeEnd: (v) async {
+                    await widget.onChanged(v.round());
+                    if (mounted) setState(() => _drag = null);
+                  },
+                ),
+              ),
+              Text('60s', style: text.bodySmall),
+            ],
+          ),
+          Text.rich(
+            key: const Key('pauseSecondsCaption'),
+            TextSpan(
+              text: 'You have set a mindful pause of ',
+              children: [
+                TextSpan(
+                  text: '$n seconds',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

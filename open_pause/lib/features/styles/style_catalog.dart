@@ -58,6 +58,18 @@ const styleCatalog = <StyleInfo>[
     Icons.lightbulb_outline_rounded,
     'Your own "do this instead" line.',
   ),
+  StyleInfo(
+    'lookaway',
+    'Look away',
+    Icons.visibility_outlined,
+    'Rest your eyes: look far away for 20 seconds.',
+  ),
+  StyleInfo(
+    'challenge',
+    'Tiny challenge',
+    Icons.calculate_outlined,
+    'Solve a quick sum to continue.',
+  ),
 ];
 
 StyleInfo styleById(String id) => styleCatalog.firstWhere(

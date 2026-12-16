@@ -147,3 +147,79 @@ Breakdown: detection delay (poll) 4–171 ms; drawing the pre-built overlay 9–
 49. **Random mix and speed.** Eight cold launches (force-stopped each time) gave: hold, breathing, box, quiet, hold, quiet, box, breathing. All four styles appeared and none repeated back to back. Five warm launches gave: hold, box, breathing, hold, box. First frame after the OS event: cold 689-1206 ms (detection 509-1079 ms), warm 264-360 ms (detection 96-195 ms). The cold-start delay is the known open issue; the Accessibility fast mode is not built.
    - After the runs the launcher held focus; the only PauseActivity reference left was a finished transition record, not a visible screen.
    - Not tested here: light pause backgrounds, TalkBack, large fonts, battery drain, intent style.
+
+### Mindful theme, photo backgrounds, new animations (Flutter side, 2026-12-16)
+
+These are widget tests and `flutter analyze` only. Nothing here was run on a device, and the
+Swift changes are still uncompiled.
+
+50. **38 widget tests pass, analyze is clean.** New or changed: defaults (lavender accent, black,
+    dark), pause-length slider and caption, Shuffle all now 10 styles, layout switch, stats switch,
+    breathing pace, haptics, reduce motion, photo choose / dim / blur / remove, cancelled gallery.
+51. **Pause screen.** Card and full layouts; stats row shows usage only when the platform reports
+    minutes; progress bar fills with the countdown; photo background shows a scrim at the chosen
+    darkness; reduce motion leaves no scheduled frames; with motion on the orb keeps animating.
+52. **New styles.** Look away waits a fixed 20 s; Tiny challenge: a wrong answer gives a new sum, a
+    right answer unlocks Continue; Hold needs a full 3 s press; calm pace breathes out for 6 s.
+53. **Fixed on the way.** The quote's curly quotation marks were garbled in the old Dart screen;
+    they are now proper characters and tested.
+54. **Not tested:** real photos on a device, the blur's cost on a phone, TalkBack labels, large
+    fonts, and the iOS Swift (`setBackgroundImage` copies into the App Group container).
+
+### Real device: new Android pause screen, photo background, Poppins (Samsung SM-E066B, Android 17, 2026-12-16)
+
+55. **New native pause card on AlfaPay UAT.** Black backdrop, dark rounded card with a thin border,
+    title, calm subtitle, animation, thin progress bar, "Today's usage / Opens today" row, near-white
+    "Go back" pill and an outlined "Continue" pill that fills with the countdown. Text is Poppins
+    (bundled), vertically aligned, nothing truncated ("Continue to AlfaPay-uat" fits).
+56. **Styles seen on the phone:** Breathing (orb), Box breathing (travelling light), Quiet countdown
+    (draining ring), Hold to continue, My alternative, Time check (count-up and dots), Look away
+    (drifting rings), Tiny challenge. All ten were selected at once and the mix rotated through them
+    (14 launches: quote, challenge, quiet, timecheck, quiet, breathing, box, quiet, breathing,
+    alternative, hold, quiet, lookaway, box).
+57. **Tiny challenge end to end.** A wrong answer turns red and gives a new sum; Continue stays on
+    "Solve it to continue". The right answer unlocks "Continue to AlfaPay-uat", tapping it opens
+    AlfaPay and logs CONTINUED.
+58. **Photo background.** Picked a picture through the system photo picker; the app copied it to
+    app storage (`pause_bg_<time>.jpg`), the Photo tile shows it, and the real pause screen draws it
+    behind a dark scrim. The card is slightly see-through over a photo, opaque otherwise.
+59. **Startup.** The app now reads the saved settings before the first frame, so it opens in the
+    saved theme and accent with no flash of the default look (cold start 4.4 s on a debug build).
+60. **Fixed after seeing it on the phone:** the countdown number was hard to read on the pale lilac
+    orb and square (darker gradient and a soft shadow); Look away's hint text overlapped the outer
+    ring (rings now stop above the hint); style descriptions were cut off (three lines allowed).
+61. **Latency with the new screen.** First frame after the OS reported the app opening: cold start
+    1.0-1.2 s, of which 0.9-1.0 s is Android reporting the launch late and only 70-120 ms is our
+    view being added and drawn. Same cold-start gap as before the redesign; the new screen did not
+    make it slower.
+62. **Not tested on the phone:** full-screen layout, haptics, reduce motion, TalkBack, large fonts,
+    light pause backgrounds, the "Ask my intent" screen in the new design, battery over a day.
+
+
+### Photo size: full-screen editor with pinch zoom and drag (2026-12-16)
+
+The first version used zoom and pan sliders; they were replaced by a full-screen editor.
+
+63. **Settings.** Keys `imageFit` (fill / fit / stretch / custom), `imageZoom` (100-300 %), `imageX`,
+    `imageY` (-100..100: -100 = left / top edge, 100 = right / bottom edge) on Android, in Dart and in
+    the Swift store (Swift uncompiled). Default: Fill, no zoom, centred.
+64. **Appearance tab.** With a photo chosen, a small phone-shaped card shows the photo with its current
+    framing and the text "Fill", "Fit", "Stretch" or "Custom, 2.2x". Tapping it opens the editor. The
+    old chips and sliders are gone.
+65. **Editor (`photo_framing_screen.dart`).** The photo fills the whole screen. Two fingers pinch to zoom
+    (1x-3x), one finger drags it; the part of the picture under your fingers stays under them while you
+    pinch, and the picture can never be pulled off the screen edge. Touching it switches Fill / Fit /
+    Stretch to a custom framing starting from Fill. Fill, Fit and Stretch are one tap. A faint outline
+    shows where the pause card sits. Cancel changes nothing; Done saves. Shown unblurred and a little
+    darker than set, so it is easy to place.
+66. **Widget tests (40 pass, analyze clean).** Open from the card, Fit then Done saved; two-finger
+    pinch saved custom with zoom above 150 %; one-finger drag moved the pan the right way; Cancel left
+    everything unchanged; Fill reset zoom and pan; the old sliders are not shown.
+67. **Samsung SM-E066B, real device.** Tapping the card opens the editor full screen. Fit + Done saved
+    `imageFit=fit`. With zoom 2.2x the picture follows a one-finger drag; Done saved `custom, 220,
+    x=100, y=100`, the card then read "Custom, 2.2x", and the real pause screen on AlfaPay showed the
+    same bottom-right framing.
+68. **Not tested on the phone:** the two-finger pinch itself (adb can only send one finger, so the
+    pinch is covered by the widget test only), Fit or Custom together with Soft blur, Full screen
+    layout with a photo, and a landscape photo. On a phone with a camera photo the picker re-encodes
+    the picture, so its orientation should be correct; not checked with a rotated photo.

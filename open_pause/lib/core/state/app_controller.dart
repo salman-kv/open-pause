@@ -1,16 +1,37 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'package:image_picker/image_picker.dart';
+
 import '../platform/pause_platform_service.dart';
+
+/// Opens the system gallery and returns the path of a picture, or null if the user backed out.
+typedef PhotoPicker = Future<String?> Function();
+
+/// Gallery picker used by the app; tests pass their own so the real plugin is never called.
+Future<String?> pickPhotoFromGallery() async {
+  final f = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 1440,
+    maxHeight: 2560,
+    imageQuality: 85,
+  );
+  return f?.path;
+}
 
 /// Single source of truth for UI state. Talks only to [PausePlatformService].
 class AppController extends ChangeNotifier {
   /// [pollPendingPause] defaults to "only on iOS", where the Shortcuts App Intent queues pauses.
-  AppController(this._platform, {bool? pollPendingPause})
-    : _pollPendingPause =
-          pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS;
+  AppController(
+    this._platform, {
+    bool? pollPendingPause,
+    PhotoPicker? photoPicker,
+  }) : _pollPendingPause =
+           pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS,
+       photoPicker = photoPicker ?? pickPhotoFromGallery;
 
   final PausePlatformService _platform;
+  final PhotoPicker photoPicker;
   final bool _pollPendingPause;
 
   /// iOS: a pause waiting to be shown full-screen over the app. Null otherwise.
@@ -156,6 +177,82 @@ class AppController extends ChangeNotifier {
 
   Future<void> setThemeMode(String mode) async {
     config = await _platform.saveConfig(themeMode: mode);
+    notifyListeners();
+  }
+
+  Future<void> setPauseLayout(String layout) async {
+    config = await _platform.saveConfig(pauseLayout: layout);
+    notifyListeners();
+  }
+
+  Future<void> setImageDim(int percent) async {
+    config = await _platform.saveConfig(imageDim: percent);
+    notifyListeners();
+  }
+
+  Future<void> setImageBlur(bool on) async {
+    config = await _platform.saveConfig(imageBlur: on);
+    notifyListeners();
+  }
+
+  /// Saves how the photo sits on the pause screen (set in the full-screen photo editor).
+  Future<void> setImageFraming({
+    required String fit,
+    required int zoom,
+    required int x,
+    required int y,
+  }) async {
+    config = await _platform.saveConfig(
+      imageFit: fit,
+      imageZoom: zoom,
+      imageX: x,
+      imageY: y,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setShowStats(bool on) async {
+    config = await _platform.saveConfig(showStats: on);
+    notifyListeners();
+  }
+
+  /// Opens the gallery through [photoPicker], then keeps the chosen picture as the background.
+  Future<void> choosePhoto() async {
+    final path = await photoPicker();
+    if (path == null) return;
+    await setBackgroundImage(path);
+  }
+
+  Future<void> setBackgroundImage(String path) async {
+    try {
+      config = await _platform.setBackgroundImage(path);
+    } on PlatformException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearBackgroundImage() async {
+    try {
+      config = await _platform.clearBackgroundImage();
+    } on PlatformException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  Future<void> setBreathPace(String pace) async {
+    config = await _platform.saveConfig(breathPace: pace);
+    notifyListeners();
+  }
+
+  Future<void> setHaptics(bool on) async {
+    config = await _platform.saveConfig(haptics: on);
+    notifyListeners();
+  }
+
+  Future<void> setReduceMotion(bool on) async {
+    config = await _platform.saveConfig(reduceMotion: on);
     notifyListeners();
   }
 
