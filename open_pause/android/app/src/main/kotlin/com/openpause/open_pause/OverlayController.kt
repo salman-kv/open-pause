@@ -373,7 +373,38 @@ class OverlayController(
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.RGB_565
         }
-        return BitmapFactory.decodeFile(path, opts)
+        val bmp = BitmapFactory.decodeFile(path, opts) ?: return null
+        return upright(bmp, path)
+    }
+
+    /**
+     * Phone photos are often stored sideways with an EXIF "orientation" tag, and BitmapFactory
+     * ignores it (Flutter's image widget does not), so a portrait photo would come out as a
+     * landscape one here. Turn the pixels the way the tag says.
+     */
+    private fun upright(src: Bitmap, path: String): Bitmap {
+        val orientation = try {
+            android.media.ExifInterface(path).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL,
+            )
+        } catch (_: Throwable) { android.media.ExifInterface.ORIENTATION_NORMAL }
+        val m = android.graphics.Matrix()
+        when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+            else -> return src
+        }
+        return try {
+            val out = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+            if (out !== src) src.recycle()
+            out
+        } catch (t: Throwable) { Log.w(TAG, "could not rotate background", t); src }
     }
 
     // ------------------------------------------------------------------ stats
