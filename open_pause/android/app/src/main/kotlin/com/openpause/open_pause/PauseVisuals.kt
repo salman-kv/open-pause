@@ -660,3 +660,141 @@ class PillButton(private val ui: Ui) : android.widget.TextView(ui.ctx) {
         super.onDraw(c)
     }
 }
+
+/**
+ * Breathing as two soft rounded shapes that trade places. A pale shape holds the guidance
+ * ("Breathe in" / "Breathe out"); a dark translucent one sits behind it. On the way in the pale
+ * shape rises to the top, grows, and the dark one sinks and shrinks away; on the way out they
+ * come back. Everything eases slowly and the words cross-fade.
+ */
+class BlobsView(private val ui: Ui) : View(ui.ctx) {
+    /** 0 = pale shape at the bottom (breathed out), 1 = pale shape at the top (breathed in). */
+    var breath = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    /** Seconds; used only to time the word cross-fade. */
+    var time = 0f
+
+    private var accent = Color.parseColor("#CFCBF2")
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = ui.regular
+        textSize = 16f * ui.ctx.resources.displayMetrics.scaledDensity
+    }
+    private var from = ""
+    private var to = ""
+    private var changedAt = -10f
+
+    fun setAccent(c: Int) { accent = c; invalidate() }
+
+    fun setLabel(s: String) {
+        if (s == to) return
+        from = to
+        to = s
+        changedAt = time
+        if (ui.reduceMotion) { from = s; invalidate() }
+    }
+
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val e = breath
+        val baseW = min(w * 0.76f, h * 1.25f)
+        val topY = h * 0.27f
+        val botY = h * 0.73f
+
+        // Dark shape: starts on top, sinks and shrinks as the pale one rises; thinnest mid-swap.
+        val dw = baseW * lerp(1.0f, 0.78f, e)
+        val dh = h * lerp(0.40f, 0.30f, e)
+        val dy = lerp(topY, botY, e)
+        val dAlpha = lerp(0.62f, 0.34f, e) - 0.14f * sin(PI.toFloat() * e)
+        rect.set(w / 2f - dw / 2f, dy - dh / 2f, w / 2f + dw / 2f, dy + dh / 2f)
+        paint.style = Paint.Style.FILL
+        paint.color = alphaOf(darken(accent, 0.45f), dAlpha)
+        c.drawRoundRect(rect, dh * 0.42f, dh * 0.42f, paint)
+
+        // Pale shape: grows as it rises. A faint halo makes it feel lit from within.
+        val lw = baseW * lerp(0.82f, 1.0f, e)
+        val lh = h * lerp(0.40f, 0.50f, e)
+        val ly = lerp(botY, topY, e)
+        val pale = lighten(accent, 0.7f)
+        for (i in 2 downTo 1) {
+            val g = ui.dp(10 * i).toFloat()
+            rect.set(w / 2f - lw / 2f - g, ly - lh / 2f - g, w / 2f + lw / 2f + g, ly + lh / 2f + g)
+            paint.color = alphaOf(pale, 0.07f)
+            c.drawRoundRect(rect, lh * 0.42f + g, lh * 0.42f + g, paint)
+        }
+        rect.set(w / 2f - lw / 2f, ly - lh / 2f, w / 2f + lw / 2f, ly + lh / 2f)
+        paint.color = alphaOf(pale, 0.96f)
+        c.drawRoundRect(rect, lh * 0.42f, lh * 0.42f, paint)
+
+        // Words, cross-fading when the phase changes.
+        val k = ((time - changedAt) / 1.1f).coerceIn(0f, 1f)
+        val ink = darken(accent, 0.62f)
+        val baseline = ly - (text.descent() + text.ascent()) / 2f
+        // One word fades out, then the next fades in: they never overlap.
+        if (k < 0.5f && from.isNotEmpty()) {
+            text.color = alphaOf(ink, 1f - k * 2f)
+            c.drawText(from, w / 2f, baseline, text)
+        } else {
+            text.color = alphaOf(ink, if (from.isEmpty()) 1f else (k - 0.5f) * 2f)
+            c.drawText(to, w / 2f, baseline, text)
+        }
+    }
+}
+
+/**
+ * Today's usage as a black capsule at the top of the screen, in the spirit of a phone's
+ * "dynamic island": a thin accent outline, a small glowing dot, and two short lines.
+ */
+class UsageIsland(private val ui: Ui) : android.widget.LinearLayout(ui.ctx) {
+    private val shape = android.graphics.drawable.GradientDrawable().apply {
+        setColor(Color.BLACK)
+        cornerRadius = ui.dp(40).toFloat()
+    }
+    private val dot = View(ui.ctx)
+    private val label = ui.text(10.5f, Color.argb(150, 255, 255, 255)).apply { gravity = android.view.Gravity.START }
+    private val value = ui.text(15f, Color.WHITE, bold = true).apply { gravity = android.view.Gravity.START }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setPadding(ui.dp(18), ui.dp(7), ui.dp(22), ui.dp(7))
+        background = shape
+        elevation = ui.dp(6).toFloat()
+        label.text = "Today's usage"
+        addView(dot, LayoutParams(ui.dp(10), ui.dp(10)).apply { marginEnd = ui.dp(12) })
+        val col = android.widget.LinearLayout(ui.ctx).apply {
+            orientation = VERTICAL
+            addView(label, LayoutParams(-2, -2))
+            addView(value, LayoutParams(-2, -2).apply { topMargin = ui.dp(1) })
+        }
+        addView(col, LayoutParams(-2, -2))
+        setAccent(Color.parseColor("#CFCBF2"))
+    }
+
+    fun setAccent(c: Int) {
+        shape.setStroke(ui.dp(1), alphaOf(c, 0.5f))
+        dot.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(lighten(c, 0.3f))
+        }
+    }
+
+    fun setValue(s: String) { value.text = s }
+
+    /** Grows out of a small capsule with a little overshoot, like the real thing. */
+    fun popIn() {
+        animate().cancel()
+        if (ui.reduceMotion) { alpha = 1f; scaleX = 1f; scaleY = 1f; translationY = 0f; return }
+        pivotY = 0f
+        post { pivotX = width / 2f }
+        alpha = 0f; scaleX = 0.45f; scaleY = 0.7f; translationY = -ui.dp(10).toFloat()
+        animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+            .setStartDelay(120).setDuration(520)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.1f)).start()
+    }
+}

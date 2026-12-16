@@ -100,9 +100,7 @@ class OverlayController(
     private val title = ui.text(26f, Color.WHITE, bold = true)
     private val subtitle = ui.text(15f, Color.argb(170, 255, 255, 255))
     private val middle = FrameLayout(context)
-    private val usageLabel = ui.text(12f, Color.argb(140, 255, 255, 255))
-    private val usageValue = ui.text(22f, Color.WHITE, bold = true)
-    private val statsRow = LinearLayout(context)
+    private val island = UsageIsland(ui)
     private val backBtn = PillButton(ui)
     private val continueBtn = PillButton(ui)
 
@@ -142,13 +140,8 @@ class OverlayController(
         card.gravity = Gravity.CENTER_HORIZONTAL
         card.clipChildren = false
 
-        statsRow.orientation = LinearLayout.HORIZONTAL
-        usageLabel.text = "Today's usage"
-        statsRow.addView(column(usageLabel, usageValue, Gravity.CENTER_HORIZONTAL), LinearLayout.LayoutParams(-1, -2))
 
         card.addView(appLabel, wrap())
-        // Today's usage sits right under the app name so it is the first thing seen.
-        card.addView(statsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         card.addView(title, wrap(top = ui.dp(6)))
         card.addView(subtitle, wrap(top = ui.dp(6)))
         card.addView(middle, LinearLayout.LayoutParams(-1, ui.dp(260)).apply { topMargin = ui.dp(10) })
@@ -159,6 +152,8 @@ class OverlayController(
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         root.addView(ambient, FrameLayout.LayoutParams(-1, -1))
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        // Today's usage: a capsule at the very top, outside the card, so it is seen first.
+        root.addView(island, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
         root.setOnApplyWindowInsetsListener { _, insets ->
             insetTop = insets.systemWindowInsetTop
@@ -228,7 +223,8 @@ class OverlayController(
         cardMode = config.pauseLayout == "card"
         applyLayout(cardMode)
         val stats = config.showStats
-        statsRow.visibility = if (stats) View.VISIBLE else View.GONE
+        island.visibility = View.GONE
+        island.setAccent(colors.accent)
         if (stats) fillStats(pkg, timeCheck, minutes)
 
         module.onShow(env)
@@ -271,18 +267,11 @@ class OverlayController(
 
     // ------------------------------------------------------------------ layout
 
-    private fun column(label: TextView, value: TextView, gravity: Int) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        label.gravity = gravity or Gravity.CENTER_VERTICAL
-        value.gravity = gravity or Gravity.CENTER_VERTICAL
-        addView(label, LinearLayout.LayoutParams(-1, -2))
-        addView(value, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(2) })
-    }
-
     /** Card: a dark centred card like a dialog. Full: the same content across the whole screen. */
     private fun applyLayout(card: Boolean) {
         val side = if (card) ui.dp(20) else ui.dp(24)
-        content.setPadding(side, insetTop + ui.dp(16), side, insetBottom + ui.dp(16))
+        content.setPadding(side, insetTop + ui.dp(16) + (if (card) 0 else ui.dp(64)), side, insetBottom + ui.dp(16))
+        (island.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = insetTop + ui.dp(10); island.layoutParams = it }
         this.card.background = if (card) cardBg else null
         val pad = if (card) ui.dp(24) else ui.dp(8)
         this.card.setPadding(pad, pad, pad, pad)
@@ -298,7 +287,7 @@ class OverlayController(
     /** On short screens the card's middle part shrinks so everything still fits. */
     private fun adaptMiddle(rootHeight: Int) {
         if (rootHeight <= 0) return
-        val fixed = ui.dp(410) + insetTop + insetBottom
+        val fixed = ui.dp(366) + insetTop + insetBottom
         val h = (rootHeight - fixed).coerceIn(ui.dp(170), ui.dp(280))
         if (h != middleHeight) {
             middleHeight = h
@@ -391,7 +380,6 @@ class OverlayController(
 
     private fun fillStats(pkg: String, known: Boolean, minutes: Int) {
         if (known) { showStats(minutes); return }
-        usageValue.text = "–"
         io.execute {
             val m = foregroundMinutesToday(pkg)
             main.post { if (showingFor == pkg) showStats(m) }
@@ -399,12 +387,13 @@ class OverlayController(
     }
 
     private fun showStats(minutes: Int) {
-        usageValue.text = when {
+        island.setValue(when {
             minutes <= 0 -> "< 1 min"
             minutes == 1 -> "1 min"
             minutes < 60 -> "$minutes mins"
             else -> "${minutes / 60} h ${minutes % 60} min"
-        }
+        })
+        if (island.visibility != View.VISIBLE) { island.visibility = View.VISIBLE; island.popIn() }
     }
 
     private fun foregroundMinutesToday(pkg: String): Int = try {

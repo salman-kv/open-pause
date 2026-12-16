@@ -174,21 +174,13 @@ private fun setCountdown(ui: Ui, tv: TextView, remaining: Int) {
 
 class BreathingModule(private val ui: Ui) : PauseModule {
     override val id = "breathing"
-    private val orb = OrbView(ui)
-    private val number = number(ui)
-    private val hint = ui.text(16f, Ui.SOFT_WHITE)
+    private val blobs = BlobsView(ui)
     private var total = 0
     private var inPhase = true
     private val ticker = Ticker { frame(it) }
     private val root = FrameLayout(ui.ctx).apply {
         clipChildren = false
-        addView(orb, FrameLayout.LayoutParams(-1, -1))
-        addView(number, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        // Keep the hint just under the largest size of the orb.
-        addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            hint.translationY = min(r - l, b - t) / 4f + ui.dp(36)
-        }
+        addView(blobs, FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun title(env: PauseEnv) = "Take a moment"
@@ -197,37 +189,31 @@ class BreathingModule(private val ui: Ui) : PauseModule {
 
     override fun onShow(env: PauseEnv) {
         total = env.totalSeconds
-        orb.setAccent(ui.accent)
-        orb.ripples = !ui.reduceMotion
-        number.text = ""
+        blobs.setAccent(ui.accent)
         inPhase = true
-        showHint(true)
-        if (ui.reduceMotion) { orb.breath = 0.78f; orb.invalidate() } else ticker.start()
-        ui.enter(orb, 0, 0, 500)
+        blobs.time = 0f
+        blobs.setLabel("Breathe in")
+        if (ui.reduceMotion) { blobs.breath = 0.8f } else { blobs.breath = 0f; ticker.start() }
+        ui.enter(blobs, 0, 0, 500)
     }
 
     private fun frame(secs: Float) {
         val cycle = ui.inMs + ui.outMs
         val t = (secs * 1000f) % cycle
         val inhale = t < ui.inMs
-        orb.time = secs
-        orb.breath = if (inhale) easeInOut(t / ui.inMs) else 1f - easeInOut((t - ui.inMs) / ui.outMs)
-        if (inhale != inPhase) { inPhase = inhale; showHint(inhale); ui.haptic(orb) }
-    }
-
-    private fun showHint(inhale: Boolean) {
-        hint.text = if (inhale) "Breathe in" else "Breathe out"
-        if (!ui.reduceMotion) { hint.animate().cancel(); hint.alpha = 0f; hint.animate().alpha(1f).setDuration(450).start() }
-        else hint.alpha = 1f
+        blobs.time = secs
+        blobs.breath = if (inhale) easeInOut(t / ui.inMs) else 1f - easeInOut((t - ui.inMs) / ui.outMs)
+        if (inhale != inPhase) { inPhase = inhale; ui.haptic(blobs) }
+        blobs.setLabel(if (inhale) "Breathe in" else "Breathe out")
     }
 
     override fun onTick(remaining: Int) {
-        setCountdown(ui, number, remaining)
         if (ui.reduceMotion && total > 0) {
-            // No continuous animation: the hint alternates with the passing seconds instead.
+            // No continuous animation: the words alternate with the passing seconds instead.
             val elapsedMs = (total - remaining) * 1000f
             val inhale = elapsedMs % (ui.inMs + ui.outMs) < ui.inMs
-            if (inhale != inPhase) { inPhase = inhale; showHint(inhale) }
+            blobs.setLabel(if (inhale) "Breathe in" else "Breathe out")
+            blobs.breath = if (inhale) 0.8f else 0.2f
         }
     }
 
@@ -321,21 +307,14 @@ class IntentModule(private val ui: Ui) : PauseModule {
 /** In 4 s, hold 4 s, out 4 s, hold 4 s: a light runs round a square while a soft square swells. */
 class BoxBreathingModule(private val ui: Ui) : PauseModule {
     override val id = "box"
-    private val box = BoxView(ui)
-    private val phase = ui.text(14f, Ui.SOFT_WHITE)
-    private val secs = number(ui, 38f)
+    private val blobs = BlobsView(ui)
     private val names = arrayOf("Breathe in", "Hold", "Breathe out", "Hold")
     private var total = 0
     private var lastPhase = -1
     private val ticker = Ticker { frame(it) }
     private val root = FrameLayout(ui.ctx).apply {
         clipChildren = false
-        addView(box, FrameLayout.LayoutParams(-1, -1))
-        val col = LinearLayout(ui.ctx).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(secs); addView(phase)
-        }
-        addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        addView(blobs, FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun title(env: PauseEnv) = "Box breathing"
@@ -344,31 +323,41 @@ class BoxBreathingModule(private val ui: Ui) : PauseModule {
 
     override fun onShow(env: PauseEnv) {
         total = env.totalSeconds
-        box.setAccent(ui.accent)
+        blobs.setAccent(ui.accent)
         lastPhase = -1
-        setPhase(0f)
-        if (ui.reduceMotion) box.t = 0f else ticker.start()
-        ui.enter(box, 0, 0, 500)
+        blobs.time = 0f
+        setPhase(0f, 0f)
+        if (ui.reduceMotion) blobs.breath = 0.5f else ticker.start()
+        ui.enter(blobs, 0, 0, 500)
     }
 
-    private fun frame(elapsed: Float) { val t = elapsed % 16f; box.t = t; setPhase(t) }
+    /** The shapes rise during "in", stay up on the first hold, sink during "out", stay down on the second. */
+    private fun frame(elapsed: Float) {
+        val t = elapsed % 16f
+        blobs.time = elapsed
+        blobs.breath = when {
+            t < 4f -> easeInOut(t / 4f)
+            t < 8f -> 1f
+            t < 12f -> 1f - easeInOut((t - 8f) / 4f)
+            else -> 0f
+        }
+        setPhase(t, elapsed)
+    }
 
-    private fun setPhase(t: Float) {
+    private fun setPhase(t: Float, elapsed: Float) {
         val p = (t / 4f).toInt().coerceIn(0, 3)
-        val s = (4 - (t - p * 4f).toInt()).coerceIn(1, 4).toString()
-        if (secs.text.toString() != s) secs.text = s
         if (p != lastPhase) {
             lastPhase = p
-            phase.text = names[p]
-            if (!ui.reduceMotion && t > 0.2f) ui.haptic(box)
+            blobs.setLabel(names[p])
+            if (!ui.reduceMotion && elapsed > 0.2f) ui.haptic(blobs)
         }
     }
 
     override fun onTick(remaining: Int) {
         if (ui.reduceMotion && total > 0) {
             val t = ((total - remaining) % 16).toFloat()
-            box.t = t
-            setPhase(t)
+            blobs.breath = if (t < 8f) 0.8f else 0.2f
+            setPhase(t, t)
         }
     }
 

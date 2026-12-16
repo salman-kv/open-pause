@@ -8,6 +8,7 @@ import 'package:open_pause/core/platform/pause_platform_service.dart';
 import 'package:open_pause/core/state/app_controller.dart';
 import 'package:open_pause/core/theme/palette.dart';
 import 'package:open_pause/features/pause/pause_screen.dart';
+import 'package:open_pause/features/pause/pause_visuals.dart';
 
 import 'widget_test.dart' show FakePlatform;
 
@@ -254,18 +255,18 @@ void main() {
   });
 
   testWidgets(
-    'usage sits right under the app name; opens-today is not on the pause screen',
+    'usage is a capsule at the top, outside the card; opens-today is not shown',
     (t) async {
       await show(t, req('quiet', opens: 4, minutes: 25));
       expect(find.text('Today\'s usage'), findsOneWidget);
       expect(find.text('25 mins'), findsOneWidget);
       expect(find.text('Opens today'), findsNothing);
       expect(find.text('4 times'), findsNothing);
-      // The usage block is between the app name and the title.
+      // The usage capsule is outside the card, above the app name.
       final nameY = t.getCenter(find.text('Instagram')).dy;
       final usageY = t.getCenter(find.byKey(const Key('statUsage'))).dy;
-      final titleY = t.getCenter(find.byKey(const Key('pauseTitle'))).dy;
-      expect(nameY < usageY && usageY < titleY, isTrue);
+      expect(usageY < nameY, isTrue);
+      expect(usageY < 120, isTrue);
 
       await show(
         t,
@@ -383,6 +384,31 @@ void main() {
     expect(find.text('Breathe out'), findsOneWidget);
     expect(t.binding.hasScheduledFrame, isFalse);
   });
+
+  testWidgets(
+    'breathing: the pale shape rises while breathing in and comes back out',
+    (t) async {
+      await show(t, req('breathing', seconds: 30));
+      double breath() =>
+          (t
+                      .widget<CustomPaint>(
+                        find.descendant(
+                          of: find.byType(BlobsVisual),
+                          matching: find.byType(CustomPaint),
+                        ),
+                      )
+                      .painter!
+                  as BlobsPainter)
+              .breath;
+      await t.pump(const Duration(milliseconds: 200));
+      final early = breath();
+      await t.pump(const Duration(seconds: 3));
+      final late = breath();
+      expect(late, greaterThan(early)); // rising during the 4 s breath in
+      await t.pump(const Duration(seconds: 5)); // now breathing out
+      expect(breath(), lessThan(late));
+    },
+  );
 
   testWidgets('with motion on, the breathing orb keeps animating', (t) async {
     await show(t, req('breathing', seconds: 30));

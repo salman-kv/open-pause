@@ -199,10 +199,23 @@ class _PauseScreenState extends State<PauseScreen> {
                         ),
                       )
                     : Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+                        padding: const EdgeInsets.fromLTRB(28, 76, 28, 24),
                         child: _fullColumn(pal),
                       ),
               ),
+              if (opt.showStats && widget.request.minutesToday != null)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 10,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _UsageIsland(
+                      key: const Key('statUsage'),
+                      value: _usageText(widget.request.minutesToday!),
+                      accent: pal.accent,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -262,17 +275,6 @@ class _PauseScreenState extends State<PauseScreen> {
           widget.request.label,
           style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 14),
         ),
-        if (widget.options.showStats &&
-            widget.request.minutesToday != null) ...[
-          const SizedBox(height: 8),
-          _Stat(
-            key: const Key('statUsage'),
-            label: "Today's usage",
-            value: _usageText(widget.request.minutesToday!),
-            center: true,
-            big: true,
-          ),
-        ],
         const SizedBox(height: 6),
         Text(
           _title,
@@ -453,39 +455,75 @@ class PauseBackground extends StatelessWidget {
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({
-    super.key,
-    required this.label,
-    required this.value,
-    this.center = false,
-    this.big = false,
-  });
-  final String label;
+/// Today's usage as a black capsule at the very top, in the spirit of a phone's "dynamic
+/// island": a thin accent outline, a glowing dot and two short lines.
+class _UsageIsland extends StatelessWidget {
+  const _UsageIsland({super.key, required this.value, required this.accent});
   final String value;
-  final bool center;
-  final bool big;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    final align = center ? CrossAxisAlignment.center : CrossAxisAlignment.start;
-    return Column(
-      crossAxisAlignment: align,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 12),
+    final reduce = PauseScope.of(context).options.reduceMotion;
+    final pill = DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(40),
+        border: Border.all(color: accent.withValues(alpha: 0.5)),
+        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14)],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 7, 22, 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: lighten(accent, 0.3),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Today's usage",
+                  style: TextStyle(color: Color(0x96FFFFFF), fontSize: 10.5),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: big ? 24 : 15,
-            fontWeight: FontWeight.w700,
-          ),
+      ),
+    );
+    if (reduce) return pill;
+    // Grows out of a small capsule with a little overshoot.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 560),
+      curve: Curves.easeOutBack,
+      builder: (context, v, child) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scaleX: 0.45 + 0.55 * v,
+          scaleY: 0.7 + 0.3 * v,
+          alignment: Alignment.topCenter,
+          child: child,
         ),
-      ],
+      ),
+      child: pill,
     );
   }
 }

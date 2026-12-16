@@ -721,7 +721,6 @@ class _BreathingVisualState extends State<BreathingVisual> {
     final remaining = widget.remaining, total = widget.total;
     final scope = PauseScope.of(context);
     final o = scope.options;
-    final accent = scope.palette.accent;
     final (inMs, outMs) = o.pace;
     final cycle = inMs + outMs;
     return ClockBuilder(
@@ -747,39 +746,9 @@ class _BreathingVisualState extends State<BreathingVisual> {
               ? easeInOut(t / inMs)
               : 1 - easeInOut((t - inMs) / outMs);
         }
-        return SizedBox(
-          height: 260,
-          width: double.infinity,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: OrbPainter(
-                    breath: breath,
-                    time: secs,
-                    accent: accent,
-                    ripples: !o.reduceMotion,
-                  ),
-                ),
-              ),
-              PauseNumber(remaining),
-              Align(
-                alignment: const Alignment(0, 0.88),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 350),
-                  child: Text(
-                    inhale ? 'Breathe in' : 'Breathe out',
-                    key: ValueKey(inhale),
-                    style: const TextStyle(
-                      color: Color(0xBFFFFFFF),
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+        return BlobsVisual(
+          breath: breath,
+          label: inhale ? 'Breathe in' : 'Breathe out',
         );
       },
     );
@@ -821,42 +790,18 @@ class _BoxVisualState extends State<BoxVisual> {
             ? math.max(0, total - remaining) % 16 * 1.0
             : secs % 16;
         final p = (t / 4).floor().clamp(0, 3);
-        final secsLeft = (4 - (t - p * 4).floor()).clamp(1, 4);
-        return SizedBox(
-          height: 260,
-          width: double.infinity,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: BoxPainter(t: t, accent: scope.palette.accent),
-                ),
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$secsLeft',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    names[p],
-                    key: const Key('boxPhase'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        // Rise during "in", stay up on the first hold, sink during "out", stay down on the second.
+        final breath = t < 4
+            ? easeInOut(t / 4)
+            : t < 8
+            ? 1.0
+            : t < 12
+            ? 1 - easeInOut((t - 8) / 4)
+            : 0.0;
+        return BlobsVisual(
+          breath: o.reduceMotion ? (t < 8 ? 0.8 : 0.2) : breath,
+          label: names[p],
+          labelKey: const Key('boxPhase'),
         );
       },
     );
@@ -1546,6 +1491,131 @@ class _ChallengeVisualState extends State<ChallengeVisual>
             child: Text('$v'),
           ),
         ),
+      ),
+    );
+  }
+}
+
+double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+/// Where the pale breathing shape sits for a given breath (0 = bottom, 1 = top), as a
+/// fraction of the visual's height. Shared by the painter and the words drawn over it.
+double blobPaleY(double breath) => _lerp(0.73, 0.27, breath);
+
+/// Breathing as two soft rounded shapes that trade places: the pale one rises and grows on
+/// the way in while the dark one sinks and shrinks; on the way out they come back.
+class BlobsPainter extends CustomPainter {
+  BlobsPainter({required this.breath, required this.accent});
+  final double breath;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    if (w <= 0 || h <= 0) return;
+    final e = breath.clamp(0.0, 1.0);
+    final baseW = math.min(w * 0.76, h * 1.25);
+    final paint = Paint()..style = PaintingStyle.fill;
+
+    // Dark shape: starts on top, sinks and shrinks; thinnest while the two cross.
+    final dw = baseW * _lerp(1.0, 0.78, e);
+    final dh = h * _lerp(0.40, 0.30, e);
+    final dy = _lerp(0.27, 0.73, e) * h;
+    final dAlpha = _lerp(0.62, 0.34, e) - 0.14 * math.sin(math.pi * e);
+    paint.color = _a(darken(accent, 0.45), dAlpha);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(w / 2, dy), width: dw, height: dh),
+        Radius.circular(dh * 0.42),
+      ),
+      paint,
+    );
+
+    // Pale shape: grows as it rises, with a faint halo.
+    final lw = baseW * _lerp(0.82, 1.0, e);
+    final lh = h * _lerp(0.40, 0.50, e);
+    final ly = blobPaleY(e) * h;
+    final pale = lighten(accent, 0.7);
+    for (var i = 2; i >= 1; i--) {
+      final g = 10.0 * i;
+      paint.color = _a(pale, 0.07);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(w / 2, ly),
+            width: lw + 2 * g,
+            height: lh + 2 * g,
+          ),
+          Radius.circular(lh * 0.42 + g),
+        ),
+        paint,
+      );
+    }
+    paint.color = _a(pale, 0.96);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(w / 2, ly), width: lw, height: lh),
+        Radius.circular(lh * 0.42),
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(BlobsPainter old) =>
+      old.breath != breath || old.accent != accent;
+}
+
+/// The two shapes plus the guidance words riding on the pale one.
+class BlobsVisual extends StatelessWidget {
+  const BlobsVisual({
+    super.key,
+    required this.breath,
+    required this.label,
+    this.labelKey,
+  });
+  final double breath;
+  final String label;
+  final Key? labelKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PauseScope.of(context).palette.accent;
+    const height = 260.0;
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: BlobsPainter(breath: breath, accent: accent),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: blobPaleY(breath) * height - 14,
+            height: 28,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 800),
+                // The old word fades out in the first half, the new one in during the second.
+                switchInCurve: const Interval(0.5, 1.0),
+                switchOutCurve: const Interval(0.5, 1.0),
+                child: Text(
+                  label,
+                  key: labelKey ?? ValueKey(label),
+                  style: TextStyle(
+                    color: darken(accent, 0.62),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
