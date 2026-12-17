@@ -5,8 +5,11 @@ import '../../core/state/app_controller.dart';
 import 'ios_apps_body.dart';
 
 class AppsScreen extends StatefulWidget {
-  const AppsScreen({super.key, required this.controller});
+  const AppsScreen({super.key, required this.controller, this.intro});
   final AppController controller;
+
+  /// Shown above the list when the screen opens automatically (first run, or switching on with no apps).
+  final String? intro;
 
   @override
   State<AppsScreen> createState() => _AppsScreenState();
@@ -58,6 +61,29 @@ class _AppsScreenState extends State<AppsScreen> {
           ),
           body: Column(
             children: [
+              if (widget.intro != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Card(
+                    key: const Key('apps_intro'),
+                    color: Theme.of(context).colorScheme.tertiaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.touch_app_rounded,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onTertiaryContainer,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(widget.intro!)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: Text(

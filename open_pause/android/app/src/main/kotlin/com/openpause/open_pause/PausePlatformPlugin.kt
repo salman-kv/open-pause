@@ -43,6 +43,7 @@ class PausePlatformPlugin(
                 "openUsageAccessSettings" -> { Permissions.openUsageAccess(context); result.success(null) }
                 "openOverlaySettings" -> { Permissions.openOverlay(context); result.success(null) }
                 "openBatterySettings" -> { Permissions.openBattery(context); result.success(null) }
+                "openAppInfo" -> { Permissions.openAppInfo(context); result.success(null) }
                 "requestNotifications" -> {
                     val a = activityProvider()
                     if (Build.VERSION.SDK_INT >= 33 && a != null) {

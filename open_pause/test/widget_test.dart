@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,8 +11,13 @@ import 'package:open_pause/features/pause/pause_screen.dart';
 import 'package:open_pause/features/styles/style_catalog.dart';
 
 class FakePlatform implements PausePlatformService {
-  FakePlatform({this.granted = false});
+  FakePlatform({this.granted = false, this.battery = true});
   bool granted;
+
+  /// Whether the fake phone reports "unrestricted battery".
+  bool battery;
+  int usageOpened = 0;
+  int batteryOpened = 0;
   bool running = false;
   PauseConfig cfg = const PauseConfig(
     monitored: {},
@@ -82,7 +88,7 @@ class FakePlatform implements PausePlatformService {
     usageAccess: granted,
     overlay: granted,
     notifications: true,
-    batteryUnrestricted: true,
+    batteryUnrestricted: battery,
   );
   @override
   Future<PauseConfig> getConfig() async => cfg;
@@ -200,11 +206,7 @@ class FakePlatform implements PausePlatformService {
 
   @override
   Future<List<InstalledApp>> getInstalledApps() async => [
-    InstalledApp(
-      package: 'com.example.video',
-      label: 'Video',
-      icon: Uint8List(0),
-    ),
+    InstalledApp(package: 'com.example.video', label: 'Video', icon: _png),
   ];
   @override
   Future<bool> isProtectionRunning() async => running;
@@ -240,20 +242,29 @@ class FakePlatform implements PausePlatformService {
   @override
   Future<int?> pickApps() async => null;
   @override
-  Future<void> openUsageAccessSettings() async {}
+  Future<void> openUsageAccessSettings() async => usageOpened++;
   @override
   Future<void> openOverlaySettings() async {}
   @override
-  Future<void> openBatterySettings() async {}
+  Future<void> openBatterySettings() async => batteryOpened++;
+  int appInfoOpened = 0;
+  @override
+  Future<void> openAppInfo() async => appInfoOpened++;
   @override
   Future<void> requestNotifications() async {}
 }
+
+/// A real 1x1 PNG, so the app list can draw icons in tests.
+final Uint8List _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);
 
 Future<FakePlatform> pumpApp(
   WidgetTester t, {
   bool granted = true,
   PauseConfig? cfg,
   PhotoPicker? picker,
+  bool promptApps = false,
 }) async {
   final fake = FakePlatform(granted: granted);
   if (cfg != null) fake.cfg = cfg;
@@ -261,9 +272,11 @@ Future<FakePlatform> pumpApp(
   t.view.physicalSize = const Size(900, 4800);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
-  await t.pumpWidget(
-    OpenPauseApp(controller: AppController(fake, photoPicker: picker)),
-  );
+  final controller = AppController(fake, photoPicker: picker);
+  // The home screen opens "Apps to pause" by itself when none are chosen; most tests skip that.
+  controller.appsPrompted = !promptApps;
+  controller.batteryPrompted = true;
+  await t.pumpWidget(OpenPauseApp(controller: controller));
   await t.pumpAndSettle();
   return fake;
 }
@@ -274,22 +287,6 @@ Future<void> openTab(WidgetTester t, String key) async {
 }
 
 void main() {
-  testWidgets(
-    'switch is disabled until permissions granted and an app is chosen',
-    (t) async {
-      await pumpApp(t, granted: false);
-
-      expect(find.text('Protection is off'), findsOneWidget);
-      expect(find.text('Allow permissions'), findsOneWidget);
-      final sw = t.widget<Switch>(find.byKey(const Key('protectionSwitch')));
-      expect(sw.onChanged, isNull);
-      expect(
-        find.text('3'),
-        findsOneWidget,
-      ); // today's pauses from the platform
-    },
-  );
-
   testWidgets(
     'with permissions and one app selected, protection can be switched on',
     (t) async {
@@ -314,7 +311,7 @@ void main() {
     expect(c.accentColor, 0xFFCFCBF2);
     expect(c.pauseBackground, 'black');
     expect(c.themeMode, 'dark');
-    expect(c.pauseLayout, 'card');
+    expect(c.pauseLayout, 'full');
     expect(c.backgroundImage, '');
     expect(c.imageDim, 55);
     expect(c.imageBlur, isTrue);
@@ -491,6 +488,11 @@ void main() {
   testWidgets('layout and "show today\'s stats" are saved', (t) async {
     final fake = await pumpApp(t);
     await openTab(t, 'tab_appearance');
+    // Full screen is the default.
+    expect(fake.cfg.pauseLayout, 'full');
+
+    await t.tap(find.text('Card'));
+    await t.pumpAndSettle();
     expect(fake.cfg.pauseLayout, 'card');
 
     await t.tap(find.text('Full screen'));

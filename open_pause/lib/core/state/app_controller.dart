@@ -106,6 +106,12 @@ class AppController extends ChangeNotifier {
   bool loadingApps = false;
   String? error;
 
+  /// Once per app launch: the battery reminder has been shown (setup or home), so do not nag again.
+  bool batteryPrompted = false;
+
+  /// Once per app launch: the "choose your apps" screen has been opened automatically.
+  bool appsPrompted = false;
+
   Future<void> init() async {
     await refresh();
     await loadApps();
@@ -408,6 +414,7 @@ class PermissionsActions {
   Future<void> overlay() => _p.openOverlaySettings();
   Future<void> battery() => _p.openBatterySettings();
   Future<void> notifications() => _p.requestNotifications();
+  Future<void> appInfo() => _p.openAppInfo();
 }
 
 /// The same phone number written two ways ("+971 50 123 4567" and "050 123 4567") is one person:

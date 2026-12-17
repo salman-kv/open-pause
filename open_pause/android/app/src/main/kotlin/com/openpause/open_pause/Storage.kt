@@ -100,8 +100,10 @@ class ConfigStore(context: Context) {
     var pauseStyles: List<String>
         get() {
             val raw = prefs.getString("pauseStyles", null)
-            val list = raw?.split(',')?.filter { it in PauseStyles.all }?.distinct()
-            return if (list.isNullOrEmpty()) listOf(pauseStyle) else list
+            // Never chosen yet: start with every style mixed (call/hobby skip themselves until set up).
+            if (raw == null) return PauseStyles.all.toList()
+            val list = raw.split(',').filter { it in PauseStyles.all }.distinct()
+            return if (list.isEmpty()) listOf(pauseStyle) else list
         }
         set(value) {
             val clean = value.filter { it in PauseStyles.all }.distinct().ifEmpty { listOf("breathing") }
@@ -175,7 +177,7 @@ class ConfigStore(context: Context) {
 
     /** "card" (a centred dark card with the stats, like a dialog) or "full" (the whole screen). */
     var pauseLayout: String
-        get() = prefs.getString("pauseLayout", "card")?.takeIf { it == "card" || it == "full" } ?: "card"
+        get() = prefs.getString("pauseLayout", "full")?.takeIf { it == "card" || it == "full" } ?: "full"
         set(value) = prefs.edit().putString("pauseLayout", if (value == "full") "full" else "card").apply()
 
     /** Show "Today's usage" and "Opens today" on the pause screen. */

@@ -431,7 +431,9 @@ void main() {
       t.view.physicalSize = const Size(900, 2000);
       t.view.devicePixelRatio = 1.0;
       addTearDown(t.view.reset);
-      final controller = AppController(fake, pollPendingPause: true);
+      final controller = AppController(fake, pollPendingPause: true)
+        ..appsPrompted = true
+        ..batteryPrompted = true;
       await t.pumpWidget(OpenPauseApp(controller: controller));
       await t.pumpAndSettle();
       await t.pump(const Duration(seconds: 2));
@@ -453,7 +455,11 @@ void main() {
   ) async {
     final fake = FakePlatform(granted: true)..pending = req('quiet');
     await t.pumpWidget(
-      OpenPauseApp(controller: AppController(fake, pollPendingPause: false)),
+      OpenPauseApp(
+        controller: AppController(fake, pollPendingPause: false)
+          ..appsPrompted = true
+          ..batteryPrompted = true,
+      ),
     );
     await t.pumpAndSettle();
     expect(find.byKey(const Key('pauseContinue')), findsNothing);
@@ -474,7 +480,9 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       final fake = FakePlatform(granted: false);
-      final c = AppController(fake, pollPendingPause: false);
+      final c = AppController(fake, pollPendingPause: false)
+        ..appsPrompted = true
+        ..batteryPrompted = true;
       await t.pumpWidget(OpenPauseApp(controller: c));
       await t.pumpAndSettle();
 

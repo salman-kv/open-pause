@@ -81,7 +81,7 @@ class PauseConfig {
     this.breathPace = 'balanced',
     this.haptics = true,
     this.reduceMotion = false,
-    this.pauseLayout = 'card',
+    this.pauseLayout = 'full',
     this.backgroundImage = '',
     this.imageDim = 55,
     this.imageBlur = true,
@@ -190,7 +190,7 @@ class PauseConfig {
         ((m['accentColor'] as num?)?.toInt() ?? 0xFFCFCBF2) & 0xFFFFFFFF,
     pauseBackground: (m['pauseBackground'] as String?) ?? 'black',
     themeMode: (m['themeMode'] as String?) ?? 'dark',
-    pauseLayout: (m['pauseLayout'] as String?) ?? 'card',
+    pauseLayout: (m['pauseLayout'] as String?) ?? 'full',
     backgroundImage: (m['backgroundImage'] as String?) ?? '',
     imageDim: ((m['imageDim'] as num?)?.toInt() ?? 55).clamp(0, 90),
     imageBlur: m['imageBlur'] != false,
@@ -273,6 +273,9 @@ abstract class PausePlatformService {
   Future<void> openUsageAccessSettings();
   Future<void> openOverlaySettings();
   Future<void> openBatterySettings();
+
+  /// This app's App info page (where "Allow restricted settings" is for sideloaded installs).
+  Future<void> openAppInfo();
   Future<void> requestNotifications();
   Future<List<InstalledApp>> getInstalledApps();
   Future<PauseConfig> getConfig();
@@ -357,6 +360,9 @@ class MethodChannelPauseService implements PausePlatformService {
 
   @override
   Future<void> openBatterySettings() => _ch.invokeMethod('openBatterySettings');
+
+  @override
+  Future<void> openAppInfo() => _ch.invokeMethod('openAppInfo');
 
   @override
   Future<void> requestNotifications() =>

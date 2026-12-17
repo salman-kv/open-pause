@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/state/app_controller.dart';
 import 'core/theme/palette.dart';
 import 'features/home/home_screen.dart';
 import 'features/pause/pause_screen.dart';
+import 'features/permissions/permission_setup_screen.dart';
 
 class OpenPauseApp extends StatefulWidget {
   const OpenPauseApp({super.key, required this.controller});
@@ -68,7 +70,7 @@ class _OpenPauseAppState extends State<OpenPauseApp>
       theme: buildTheme(seed, Brightness.light),
       darkTheme: buildTheme(seed, Brightness.dark),
       themeMode: themeModeFrom(cfg?.themeMode ?? 'dark'),
-      home: HomeScreen(controller: widget.controller),
+      home: _SetupGate(controller: widget.controller),
       // A pending pause (iOS) covers whatever screen is open, like the Android overlay does.
       builder: (context, child) => ListenableBuilder(
         listenable: widget.controller,
@@ -96,6 +98,45 @@ class _OpenPauseAppState extends State<OpenPauseApp>
           );
         },
       ),
+    );
+  }
+}
+
+/// Decides what the user sees first. On Android, until both required permissions are on, the only
+/// screen is the setup guide: nothing else in the app can work without them. Once they are
+/// on, the user taps Continue (after the battery reminder) and lands on the home screen. If a
+/// permission is removed later, the guide comes back.
+class _SetupGate extends StatefulWidget {
+  const _SetupGate({required this.controller});
+  final AppController controller;
+
+  @override
+  State<_SetupGate> createState() => _SetupGateState();
+}
+
+class _SetupGateState extends State<_SetupGate> {
+  bool _inSetup = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final c = widget.controller;
+        final p = c.permissions;
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          // Still reading the first answer: show an empty black screen (matches the splash).
+          if (p == null && c.error == null) return const Scaffold();
+          if (p != null && !p.requiredGranted) _inSetup = true;
+          if (_inSetup) {
+            return PermissionSetupScreen(
+              controller: c,
+              onDone: () => setState(() => _inSetup = false),
+            );
+          }
+        }
+        return HomeScreen(controller: c);
+      },
     );
   }
 }

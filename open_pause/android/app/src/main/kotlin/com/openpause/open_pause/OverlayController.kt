@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
@@ -156,7 +157,7 @@ class OverlayController(
         root.addView(island, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
         root.setOnApplyWindowInsetsListener { _, insets ->
-            insetTop = insets.systemWindowInsetTop
+            insetTop = safeTop(insets)
             insetBottom = insets.systemWindowInsetBottom
             applyLayout(cardMode)
             insets
@@ -255,7 +256,11 @@ class OverlayController(
                 Log.i(TAG, "LATENCY pkg=$pkg style=${module.id} os_event_to_first_frame_ms=${now - eventTs} " +
                     "detect_ms=${detectedAt - eventTs} addView_to_frame_ms=${now - addAt}")
                 // The activity launch is a binder call: do it after the first frame, not before.
-                main.post { if (active && showingFor == pkg) startPauseActivity() }
+                // Only for apps that can hide overlays. Every other app keeps the plain overlay:
+                // an activity is a task of its own and would show up as a card in Recents.
+                if (canHideOverlays(pkg)) {
+                    main.post { if (active && showingFor == pkg) startPauseActivity() }
+                }
                 return true
             }
         })
@@ -266,6 +271,20 @@ class OverlayController(
         detach()
     }
 
+    /** Set while we start Home or the dialer ourselves, so the activity's "user left" signal is not counted twice. */
+    private var leaving = false
+
+    /** Told when the user left the pause on their own (Home or Recents), with the paused app. */
+    var onUserLeft: ((String) -> Unit)? = null
+
+    /** The user pressed Home or Recents while the pause was up: end it now. */
+    fun userLeft() {
+        if (leaving) return
+        val pkg = showingFor ?: return
+        detach()
+        onUserLeft?.invoke(pkg)
+    }
+
     /** Re-decode the picture after the user changed it in the app (called from the plugin). */
     fun refreshBackground() {
         if (config.pauseBackground == "image") loadBackgroundIfNeeded()
@@ -273,11 +292,36 @@ class OverlayController(
 
     // ------------------------------------------------------------------ layout
 
+    /**
+     * How far down the content must start to clear the status bar AND the camera cut-out (punch
+     * hole or notch). Phones differ: some report the cut-out only through [DisplayCutout], some
+     * only through the status bar height, so take the largest of every source we can read.
+     */
+    private fun safeTop(insets: WindowInsets): Int {
+        var top = insets.systemWindowInsetTop
+        if (Build.VERSION.SDK_INT >= 28) {
+            insets.displayCutout?.let { dc ->
+                top = maxOf(top, dc.safeInsetTop)
+                // A cut-out touching the top edge (not a tall one on the side in landscape).
+                val limit = (root.height.takeIf { it > 0 } ?: ctxHeight()) / 4
+                for (r in dc.boundingRects) if (r.top <= 2 && r.bottom in 1..limit) top = maxOf(top, r.bottom)
+            }
+        }
+        // Last resort when the window reports no insets at all: the system's status bar height.
+        if (top == 0) {
+            val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (id > 0) top = context.resources.getDimensionPixelSize(id)
+        }
+        return top
+    }
+
+    private fun ctxHeight(): Int = context.resources.displayMetrics.heightPixels
+
     /** Card: a dark centred card like a dialog. Full: the same content across the whole screen. */
     private fun applyLayout(card: Boolean) {
         val side = if (card) ui.dp(20) else ui.dp(24)
         content.setPadding(side, insetTop + ui.dp(16) + (if (card) 0 else ui.dp(64)), side, insetBottom + ui.dp(16))
-        (island.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = insetTop + ui.dp(10); island.layoutParams = it }
+        (island.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = insetTop + ui.dp(12); island.layoutParams = it }
         this.card.background = if (card) cardBg else null
         val pad = if (card) ui.dp(24) else ui.dp(8)
         this.card.setPadding(pad, pad, pad, pad)
@@ -493,11 +537,41 @@ class OverlayController(
         inWindow = false
     }
 
+    /**
+     * Can [pkg] hide other apps' overlay windows? Only apps that declare one of the two
+     * "hide overlay" permissions can (banking apps do). If we cannot tell, assume yes: showing the
+     * pause in an activity is the safe choice, at the cost of a Recents card.
+     */
+    private fun canHideOverlays(pkg: String): Boolean = try {
+        val pm = context.packageManager
+        val holdsPermission =
+            listOf("android.permission.HIDE_OVERLAY_WINDOWS", "android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS")
+                .any { pm.checkPermission(it, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        // Holding the permission is not enough: many ordinary apps (shopping, social) declare it
+        // but never hide anything on their main screens. The full-screen pause is its own task and
+        // shows up as a card in Recents on stock Android, so keep it for money apps, where hiding
+        // overlays is the whole point of the permission.
+        holdsPermission && looksFinancial(pkg)
+    } catch (_: Throwable) { true }
+
+    private fun looksFinancial(pkg: String): Boolean {
+        val label = try {
+            context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Throwable) { "" }
+        val text = (pkg + " " + label).lowercase()
+        return FINANCE_WORDS.any { text.contains(it) }
+    }
+
     private fun startPauseActivity() {
         try {
             context.startActivity(
                 Intent(context, PauseActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    // EXCLUDE_FROM_RECENTS: the pause must never appear as its own card in Recents
+                    // (some phone makers ignore the manifest attribute alone).
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
             )
         } catch (t: Throwable) { Log.w(TAG, "Pause activity launch refused; overlay only", t) }
     }
@@ -535,6 +609,7 @@ class OverlayController(
     /** Close the pause and open [intent] (Home when null), recording [reason] with the event. */
     private fun leave(reason: String?, intent: Intent?) {
         val pkg = showingFor ?: return
+        leaving = true
         // Launch Home while our pause screen is still visible (this is what lets a background
         // service start an activity under Android's background-launch rules).
         try {
@@ -544,6 +619,7 @@ class OverlayController(
             )
         } catch (t: Throwable) { Log.w(TAG, "Could not launch Home", t) }
         detach()
+        leaving = false
         onGoBack(pkg, reason)
     }
 
@@ -556,7 +632,9 @@ class OverlayController(
         val a = host
         host = null
         (root.parent as? ViewGroup)?.removeView(root)
-        a?.finish()
+        // Remove the whole task, not just the activity: a plain finish() can leave the pause as a
+        // card in Recents on stock Android.
+        try { a?.finishAndRemoveTask() } catch (_: Throwable) { a?.finish() }
         active = false
         showingFor = null
     }
@@ -594,5 +672,13 @@ class OverlayController(
     private fun btnParams(top: Int = 0) = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(54)).apply { topMargin = top }
 
-    companion object { const val TAG = "OpenPause" }
+    companion object {
+        const val TAG = "OpenPause"
+
+        /** Words in a package name or app label that mark a money app (banks, wallets, exchanges). */
+        private val FINANCE_WORDS = listOf(
+            "bank", "pay", "wallet", "upi", "finance", "financ", "money", "credit", "card", "loan",
+            "exchange", "invest", "trade", "broker", "crypto", "coin", "insur", "fintech", "remit",
+        )
+    }
 }

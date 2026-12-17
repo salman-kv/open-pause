@@ -1,4 +1,4 @@
-# Open Pause — Test report (Android MVP, basic level)
+# Open Pause â€” Test report (Android MVP, basic level)
 
 Date: 2026-12-15. Build: debug APK. **Environment: Android emulator only** (`OpenPause_API36`, Android 16 / API 36, x86_64, Pixel 6a profile). **No physical device and no iOS testing yet.** Emulator timings are indicative, not representative of phones.
 
@@ -9,17 +9,17 @@ Date: 2026-12-15. Build: debug APK. **Environment: Android emulator only** (`Ope
 | 1 | `flutter analyze`, `flutter test` (3 widget tests, fake platform) | Pass |
 | 2 | App builds and installs; app label / package = Open Pause / `com.openpause.open_pause` | Pass |
 | 3 | Permission screen explains each permission; Usage Access deep link opens Open Pause's own page | Pass |
-| 4 | Granting Usage Access in system Settings → card turns green on return (auto refresh on resume) | Pass |
+| 4 | Granting Usage Access in system Settings â†’ card turns green on return (auto refresh on resume) | Pass |
 | 5 | "Display over other apps" opens the system list (Android 16 does not deep-link to the app entry); enabling works | Pass (extra tap for user) |
-| 6 | Protection switch disabled until both permissions + ≥1 app are set | Pass |
+| 6 | Protection switch disabled until both permissions + â‰¥1 app are set | Pass |
 | 7 | App picker: real icons, search, selection persisted natively | Pass |
 | 8 | Foreground service starts, ongoing notification channel, survives leaving the app | Pass |
 | 9 | Opening a selected app (Chrome) shows the native pause overlay with countdown, breathing circle, Go back, disabled Continue | Pass |
 | 10 | Continue enabled only after countdown; tap reveals the app, `CONTINUED` logged | Pass |
 | 11 | Grace window (60 s): reopening the app does not pause again | Pass |
 | 12 | After grace expiry the pause returns | Pass |
-| 13 | Go back → home screen, overlay removed, `WENT_BACK` logged | Pass |
-| 14 | Pressing Home while overlay shown dismisses it (`DISMISSED`) — 12 repeated cycles | Pass |
+| 13 | Go back â†’ home screen, overlay removed, `WENT_BACK` logged | Pass |
+| 14 | Pressing Home while overlay shown dismisses it (`DISMISSED`) â€” 12 repeated cycles | Pass |
 | 15 | Today stats in the UI match the event log | Pass |
 | 16 | Protection OFF stops the service and persists the flag | Pass |
 
@@ -29,13 +29,13 @@ Date: 2026-12-15. Build: debug APK. **Environment: Android emulator only** (`Ope
 
 | # | Check | Result |
 |---|---|---|
-| 17 | `adb reboot` with protection ON → service running again without opening the app | Pass |
+| 17 | `adb reboot` with protection ON â†’ service running again without opening the app | Pass |
 | 18 | After that reboot, opening Chrome shows the pause (first post-boot latency 333 ms: detect 160 + draw 134, cold system) | Pass |
-| 19 | `adb install -r` (app update) with protection ON → service restarts | Pass |
-| 20 | `adb reboot` with protection OFF → nothing starts, log says "skipped: protection was off" | Pass |
-| 21 | Permission revoked while device was off → receiver turns protection off | **Not tested** (code path only) |
+| 19 | `adb install -r` (app update) with protection ON â†’ service restarts | Pass |
+| 20 | `adb reboot` with protection OFF â†’ nothing starts, log says "skipped: protection was off" | Pass |
+| 21 | Permission revoked while device was off â†’ receiver turns protection off | **Not tested** (code path only) |
 
-Limits: Android never restarts an app the user has force-stopped until they open it again; some OEMs additionally block boot receivers for apps without "autostart" permission (Xiaomi, Oppo, Vivo etc.) — to be checked on real devices.
+Limits: Android never restarts an app the user has force-stopped until they open it again; some OEMs additionally block boot receivers for apps without "autostart" permission (Xiaomi, Oppo, Vivo etc.) â€” to be checked on real devices.
 
 ## Block Settings and pause styles (added in step 3)
 
@@ -47,7 +47,7 @@ Limits: Android never restarts an app the user has force-stopped until they open
 | 22 | Searching "Settings" in the picker returns nothing; note is visible; home shows "2 selected" (Settings dropped from the old selection) | Pass |
 | 23 | Quiet countdown shows on Chrome launch (first frame 259 ms, detect 227 ms) | Pass |
 | 24 | Intent style: after the countdown, Continue reads "Choose one to continue"; tapping it does nothing (overlay stays) | Pass |
-| 25 | Intent style: pick "Look something up" → Continue unlocks → overlay closes; log shows `CONTINUED` with `reason` | Pass |
+| 25 | Intent style: pick "Look something up" â†’ Continue unlocks â†’ overlay closes; log shows `CONTINUED` with `reason` | Pass |
 | 26 | Switching back to Breathing renders the circle again (first frame 52 ms) | Pass |
 | 27 | Widget tests: 4 pass (new test for style persistence); `flutter analyze` clean | Pass |
 
@@ -62,11 +62,11 @@ Fix: the overlay still shows first (fast frame, fallback), then the same pause v
 | # | Check (real phone, AlfaPay UAT, Breathing style) | Result |
 |---|---|---|
 | 28 | Pause stays on screen past 17 s; AlfaPay no longer hides it | Pass |
-| 29 | Continue after countdown → AlfaPay shown, `CONTINUED` logged, no PauseActivity left | Pass |
-| 30 | Go back → launcher, `WENT_BACK` logged, no PauseActivity left | Pass |
+| 29 | Continue after countdown â†’ AlfaPay shown, `CONTINUED` logged, no PauseActivity left | Pass |
+| 30 | Go back â†’ launcher, `WENT_BACK` logged, no PauseActivity left | Pass |
 | 31 | System Back key on the pause = Go back (`WENT_BACK`) | Pass |
-| 32 | Home key on the pause → launcher, `DISMISSED`, activity finished | Pass |
-| 33 | `adb install -r` (update) with protection on → service restarted by itself on the phone | Pass |
+| 32 | Home key on the pause â†’ launcher, `DISMISSED`, activity finished | Pass |
+| 33 | `adb install -r` (update) with protection on â†’ service restarted by itself on the phone | Pass |
 | 34 | First overlay frame on phone, cold AlfaPay launch: 437 ms (detect 126, draw 246) | Measured; slower than emulator, to be investigated |
 
 Not tested: other banking apps, screen-off/lock-screen behaviour, Android versions below 14 (background-launch rules differ), Intent style on the phone.
@@ -84,11 +84,11 @@ Not tested: other banking apps, screen-off/lock-screen behaviour, Android versio
 | 39 | Time check count matches the event log (3 = earlier 1 + the two pauses of that test) and shows usage minutes | Pass |
 | 40 | Home screen lists the 8 styles with a one-line help text; "My alternative" shows a text field; 5 widget tests pass, analyze clean | Pass |
 
-Finding (not fixed): **cold-starting AlfaPay makes detection ~1 s late.** Warm launches: first frame about 300 ms after the OS resume event (detect ~100 ms). Cold launches after force-stop: ~1.0–1.4 s, with detect_ms ~900–1190 ms, so the app is visible for about a second before the pause covers it. A higher-priority poll thread made no difference (tried and reverted), so the delay is probably the OS publishing the usage event late while the heavy app starts. An Accessibility-based "fast mode" (already a planned optional extra) is the known way to remove it.
+Finding (not fixed): **cold-starting AlfaPay makes detection ~1 s late.** Warm launches: first frame about 300 ms after the OS resume event (detect ~100 ms). Cold launches after force-stop: ~1.0â€“1.4 s, with detect_ms ~900â€“1190 ms, so the app is visible for about a second before the pause covers it. A higher-priority poll thread made no difference (tried and reverted), so the delay is probably the OS publishing the usage event late while the heavy app starts. An Accessibility-based "fast mode" (already a planned optional extra) is the known way to remove it.
 
 Not tested: Quiet and Breathing on the phone after the refactor beyond rendering/logging; rotation, large fonts, TalkBack on the new screens; the Time check usage query cost (adds a usage-stats read before the pause draws, only for that style); emulator regression run.
 
-## Latency (OS "app resumed" event → first overlay frame drawn)
+## Latency (OS "app resumed" event â†’ first overlay frame drawn)
 
 12 consecutive launches of Chrome, emulator, debug build, 250 ms poll interval:
 
@@ -96,12 +96,12 @@ Not tested: Quiet and Breathing on the phone after the refactor beyond rendering
 |---|---|---|
 | 41 ms | 93 ms | 216 ms |
 
-Breakdown: detection delay (poll) 4–171 ms; drawing the pre-built overlay 9–50 ms. Expect the target app to be visible for roughly this long before the pause covers it. **Must be re-measured on real devices** (Pixel, Samsung, Xiaomi, OnePlus), including with battery saver on.
+Breakdown: detection delay (poll) 4â€“171 ms; drawing the pre-built overlay 9â€“50 ms. Expect the target app to be visible for roughly this long before the pause covers it. **Must be re-measured on real devices** (Pixel, Samsung, Xiaomi, OnePlus), including with battery saver on.
 
 ## Bugs found by testing and fixed
 
 1. **Overlay dismissed by system dialogs.** An app's own permission prompt (e.g. YouTube's notification prompt, hosted by `permissioncontroller`) was treated as "user left", dismissing the pause 1 s after it appeared. Fix: only launcher-visible apps and the home launcher count as "real" foreground apps; transient system UI is ignored.
-2. **Overlay left a strip over the nav bar** — fixed with `fitInsetsTypes = 0` (API 30+).
+2. **Overlay left a strip over the nav bar** â€” fixed with `fitInsetsTypes = 0` (API 30+).
 
 ## Platform limitations observed (not bugs)
 
@@ -245,3 +245,15 @@ The first version used zoom and pan sliders; they were replaced by a full-screen
 81. **Hobbies with a name, a picture and ideas.** The old plain-name save format still loads. "Add your own" took a name plus a picture from the system photo picker; the picture is stored privately and shows as the round badge in the list and on the real pause screen. Removing a hobby's picture deleted its stored file (the files folder had no `hobby_` file left). Ideas list shows 18 extra suggestions that disappear once added. The edit sheet was moved clear of the system bar. 57 widget tests pass.
 82. **Black splash (2026-12-16).** Splash is now black with the lavender app icon in light and dark phone modes (Android 12+ `windowSplashScreen*`, older versions a black launch drawable). Captured on the phone: black screen, lavender pause icon, then the app. Matching the app's own black means no white flash. If the user picks the Light app theme, the splash still starts black.
 83. **Update restart.** Reinstalling over a running install (without force-stopping it) left protection running by itself. A force-stop right after install, such as `am start -S`, kills it; that is expected Android behaviour, not a bug.
+
+84. **Forced permission setup (Android, 2026-12-17).** Until Usage access and Display over other apps are both on, the only screen is a setup guide with no back route: a title, a "0 of 2" progress bar, one card per permission (short line plus an info button that opens a popup with what it is for, what it does not do, and the exact taps), and a "Switch greyed out?" tile with the Restricted settings fix and an "Open App info" button. Continue is disabled until both are on. Verified on the Samsung SM-E066B (permissions denied with `appops`, then restored) and on a clean emulator install. Widget tests: onboarding_test.dart.
+85. **Battery reminder.** Continue on the setup screen, and every app launch afterwards while battery is not unrestricted, show a popup with four warning points and "Allow unrestricted battery" / "Not now". On the Samsung the Allow button opened its Battery usage page (`AppBatteryUsageActivity`). It shows once per launch, and not again right after the setup screen already showed it.
+86. **Choose apps.** With no apps chosen, the home screen opens "Apps to pause" by itself with an explanation banner. Switching protection on with no apps shows a snackbar, opens the same screen, and starts protection when you come back with an app chosen. Verified on the clean emulator (picker opened by itself) and in widget tests.
+87. **New defaults.** A clean install starts with all 12 styles in the random mix ("Random mix of 12 styles") and the full-screen layout (the Appearance preview shows no card). Existing installs keep their saved choices. `call` and `hobby` still skip themselves until set up.
+88. **Permission removed later.** The setup guide returns (widget test); native code still turns protection off and Flutter reports it.
+89. Checks: `flutter analyze` clean, 66 widget tests pass. Not tested: the "Allow restricted settings" menu itself (needs an APK installed from a file manager; adb installs are not restricted), TalkBack, large fonts, iOS (the Swift `openAppInfo` is untested).
+
+90. **Recents showed an "Open Pause" card on stock Android (Pixel 6, Android 17), fixed 2026-12-17.** Reproduced on the real Pixel with Amazon already running (warm start): the full-screen pause is its own task, and the Pixel launcher lists it as a card with a black preview while the pause is up. Opening Recents does not pause or "leave-hint" the visible activity on this Pixel, so no lifecycle callback can remove it in time. Fix: the full-screen activity is now used only for apps that hold `HIDE_OVERLAY_WINDOWS` / `HIDE_NON_SYSTEM_OVERLAY_WINDOWS` **and** look like money apps (package or label contains bank, pay, wallet, upi, finance, exchange, ...). Every other app, Amazon included, keeps the plain overlay, which is not a task. Also: the pause now ends with `finishAndRemoveTask()` (a plain `finish()` left the task in the list). Verified on the Pixel: warm Amazon launch, pause up (`OpenPauseOverlay`), Recents shows only Amazon, `dumpsys activity recents` lists no PauseActivity. Not changed: banking apps (AlfaPay) still use the activity, so they can still show a card in Recents on stock Android.
+91. **Returning to the app from Recents skipped the pause (found and fixed on the Pixel).** On stock Android the app stays "resumed" under Recents, so going back produces no event for it, only the launcher pausing again. The watcher now remembers the app that was in front when the launcher came up and, when the launcher pauses with nothing else resumed (300 ms debounce, within 90 s), treats that app as freshly opened. Verified on the Pixel: Amazon pause, Recents, tap Amazon card, the pause came back (log: FOREGROUND launcher, then FOREGROUND amazon, then LATENCY). Also on user-left (activity path) the watcher forgets the foreground app so the next return counts as an open. Debounce means the pause for the returning app starts about 0.3 s late (os_event_to_first_frame 388 ms in this run).
+92. **Usage capsule below the camera, verified on the real Pixel 6.** The capsule sits at y 160-275 px on the 1080x2400 screen, clearly under the punch-hole camera and status bar, in the full-screen pause. (Before this, checked on a punch-hole emulator.)
+93. **Not verified:** the debounce could in theory show a brief extra pause for an app when the launcher pauses and a non-launchable system screen opens within 90 s of coming Home; I saw no case of this. AlfaPay on the Pixel and the Samsung were not re-tested after these changes. A first `flutter build apk --release` after an edit often fails once with "assembleRelease failed" and passes on a retry (C: is down to about 3 GB free).

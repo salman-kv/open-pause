@@ -53,6 +53,12 @@ final class OpenPauseChannel {
         case "openOverlaySettings", "openBatterySettings", "requestNotifications":
             result(nil)
 
+        case "openAppInfo":
+            DispatchQueue.main.async {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                result(nil)
+            }
+
         case "getInstalledApps":
             result([])  // iOS cannot list installed apps
 

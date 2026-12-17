@@ -101,8 +101,13 @@ class ProtectionService : Service() {
             },
             onGoBack = { pkg, reason -> events.record(pkg, PauseEventType.WENT_BACK, reason) },
         )
+        overlay.onUserLeft = { pkg ->
+            events.record(pkg, PauseEventType.DISMISSED)
+            // Returning to this app from Recents must pause it again.
+            observer.forgetForeground()
+        }
         controller = overlay
-        observer = UsageObserver(this, ::isRealApp) { pkg, ts, detectedAt ->
+        observer = UsageObserver(this, ::isRealApp, isHome = { it == homePackage() }) { pkg, ts, detectedAt ->
             main.post { handleForeground(pkg, ts, detectedAt) }
         }
         thread = HandlerThread("pp-observer").also { it.start() }
@@ -133,6 +138,7 @@ class ProtectionService : Service() {
     }
 
     private fun handleForeground(pkg: String, eventTs: Long, detectedAt: Long) {
+        Log.i(TAG, "FOREGROUND pkg=$pkg showing=${overlay.showingFor}")
         if (pkg == packageName) {
             // Our own app is never paused. While a pause is on screen, our own PauseActivity
             // coming to the front is part of it, so leave it alone.

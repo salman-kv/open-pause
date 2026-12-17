@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
 import '../apps/apps_screen.dart';
 import '../appearance/appearance_tab.dart';
+import '../permissions/permission_setup_screen.dart';
 import '../permissions/permissions_screen.dart';
 import '../styles/style_catalog.dart';
 import '../styles/styles_tab.dart';
@@ -20,6 +22,51 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+  bool _prompted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_maybePrompt);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrompt());
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_maybePrompt);
+    super.dispose();
+  }
+
+  /// Once per app launch, after the permissions are known: remind about unrestricted battery
+  /// (if the setup screen did not just do it), then send the user to pick apps if none are chosen.
+  Future<void> _maybePrompt() async {
+    if (_prompted || !mounted) return;
+    final c = widget.controller;
+    final p = c.permissions;
+    final cfg = c.config;
+    if (p == null || cfg == null) return;
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    if (android && !p.requiredGranted) return;
+    _prompted = true;
+    if (android && !p.batteryUnrestricted && !c.batteryPrompted) {
+      c.batteryPrompted = true;
+      await showBatteryDialog(context, c);
+      if (!mounted) return;
+    }
+    final selected = cfg.monitored.length + cfg.screenTimeSelected;
+    if (selected == 0 && !c.appsPrompted) {
+      c.appsPrompted = true;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AppsScreen(
+            controller: c,
+            intro:
+                'Choose the apps you want Open Pause to pause. You can change this any time.',
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +175,12 @@ class HomeTab extends StatelessWidget {
                       ),
                     ),
                   ),
-                _Hero(controller: controller, ready: ready, selected: selected),
+                _Hero(
+                  controller: controller,
+                  ready: ready,
+                  selected: selected,
+                  onToggle: (v) => _toggle(context, v, ready, selected),
+                ),
                 const SizedBox(height: 16),
                 _StatsRow(controller: controller),
                 const SizedBox(height: 16),
@@ -198,6 +250,47 @@ class HomeTab extends StatelessWidget {
     return '${names.join(', ')}$more';
   }
 
+  /// Switching on needs permissions and at least one chosen app. If something is missing, take the
+  /// user straight to it, and start protection when they come back with apps chosen.
+  Future<void> _toggle(
+    BuildContext context,
+    bool on,
+    bool ready,
+    int selected,
+  ) async {
+    if (!on) {
+      await controller.setProtection(false);
+      return;
+    }
+    if (!ready) {
+      _open(context, PermissionsScreen(controller: controller));
+      return;
+    }
+    if (selected == 0) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Choose at least one app to pause first.'),
+        ),
+      );
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AppsScreen(
+            controller: controller,
+            intro:
+                'Pick the apps to pause. Protection starts when you go back.',
+          ),
+        ),
+      );
+      final cfg = controller.config;
+      if (((cfg?.monitored.length ?? 0) + (cfg?.screenTimeSelected ?? 0)) > 0) {
+        await controller.setProtection(true);
+      }
+      return;
+    }
+    await controller.setProtection(true);
+  }
+
   void _open(BuildContext c, Widget w) =>
       Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => w));
 }
@@ -207,22 +300,23 @@ class _Hero extends StatelessWidget {
     required this.controller,
     required this.ready,
     required this.selected,
+    required this.onToggle,
   });
   final AppController controller;
   final bool ready;
   final int selected;
+  final ValueChanged<bool> onToggle;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final on = controller.protectionRunning;
-    final canEnable = ready && selected > 0;
     final subtitle = on
         ? 'Pausing $selected app(s) when you open them'
         : !ready
         ? 'Permissions needed'
         : selected == 0
-        ? 'Choose at least one app'
+        ? 'Tap to choose the apps to pause'
         : 'Switch on to start';
     final fg = scheme.onSurface;
     return AnimatedContainer(
@@ -287,7 +381,7 @@ class _Hero extends StatelessWidget {
           Switch(
             key: const Key('protectionSwitch'),
             value: on,
-            onChanged: (on || canEnable) ? controller.setProtection : null,
+            onChanged: onToggle,
           ),
         ],
       ),

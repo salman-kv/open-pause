@@ -255,3 +255,12 @@ TEST_REPORT 63-68.
 - Contacts come from the phone's own picker, so no contacts permission is held.
 - The splash is black with the lavender icon on every Android version.
 - iOS: none of the call, hobby-picture or quote-library features are wired in Swift yet; iOS returns no picker result and shows the same text-only fallbacks.
+
+
+## 16. First-run permissions, defaults and prompts (2026-12-17)
+- **Setup gate:** on Android the app shows only the permission setup guide until Usage access and Display over other apps are on. Notifications and unrestricted battery are listed as recommended.
+- **Denied access help:** a "Switch greyed out?" tile explains Android's Restricted settings block for APK installs and opens App info (`openAppInfo` channel call, also stubbed in the iOS Swift).
+- **Battery push:** a popup on Continue and on every launch while battery is restricted. It lists the consequences and offers "Not now".
+- **Apps:** none chosen means the picker opens by itself; the protection switch sends you there too and starts protection on return.
+- **Defaults:** all styles in the mix, full-screen layout (native `ConfigStore` and Dart fallbacks).
+- **Next:** per-app styles, a first-run tour of the Styles tab, and real-day battery measurement.

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/state/app_controller.dart';
+import 'permission_setup_screen.dart';
 
 /// Explains *why* each permission is needed before sending the user to system Settings.
 class PermissionsScreen extends StatelessWidget {
@@ -61,6 +62,8 @@ class PermissionsScreen extends StatelessWidget {
                 'Open Pause never reads what is inside other apps.',
               ),
               const SizedBox(height: 16),
+              if (!(p?.requiredGranted ?? false))
+                RestrictedHelpCard(controller: controller),
               _PermCard(
                 key: const Key('perm_usage'),
                 title: 'Usage access',
