@@ -44,7 +44,7 @@ import kotlin.math.min
 class OverlayController(
     private val context: Context,
     private val onContinue: (pkg: String, reason: String?) -> Unit,
-    private val onGoBack: (pkg: String) -> Unit,
+    private val onGoBack: (pkg: String, reason: String?) -> Unit,
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -211,6 +211,12 @@ class OverlayController(
             alternative = config.alternativeText,
             totalSeconds = total,
             changed = { renderCountdown() },
+            contacts = config.favContacts,
+            hobbies = config.hobbies,
+            ownQuotes = config.customQuotes,
+            onlyOwnQuotes = config.quoteMode == "mine",
+            dial = { _, number -> leave("call", dialIntent(number)) },
+            leave = { reason -> leave(reason, null) },
         )
         title.text = module.title(env)
         val sub = module.subtitle(env)
@@ -520,18 +526,25 @@ class OverlayController(
 
     fun requestGoBack() = goBack()
 
-    private fun goBack() {
+    private fun goBack() = leave(null, null)
+
+    private fun dialIntent(number: String) =
+        Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Close the pause and open [intent] (Home when null), recording [reason] with the event. */
+    private fun leave(reason: String?, intent: Intent?) {
         val pkg = showingFor ?: return
         // Launch Home while our pause screen is still visible (this is what lets a background
         // service start an activity under Android's background-launch rules).
         try {
             context.startActivity(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                intent ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (t: Throwable) { Log.w(TAG, "Could not launch Home", t) }
         detach()
-        onGoBack(pkg)
+        onGoBack(pkg, reason)
     }
 
     private fun detach() {

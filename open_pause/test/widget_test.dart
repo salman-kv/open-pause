@@ -7,6 +7,7 @@ import 'package:open_pause/core/platform/pause_platform_service.dart';
 import 'package:open_pause/core/state/app_controller.dart';
 import 'package:open_pause/core/theme/palette.dart';
 import 'package:open_pause/features/pause/pause_screen.dart';
+import 'package:open_pause/features/styles/style_catalog.dart';
 
 class FakePlatform implements PausePlatformService {
   FakePlatform({this.granted = false});
@@ -25,6 +26,10 @@ class FakePlatform implements PausePlatformService {
     int? graceSeconds,
     List<String>? styles,
     String? alternativeText,
+    List<String>? customQuotes,
+    String? quoteMode,
+    List<FavContact>? favContacts,
+    List<Hobby>? hobbies,
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
@@ -49,6 +54,10 @@ class FakePlatform implements PausePlatformService {
       pauseStyle: s.first,
       pauseStyles: s,
       alternativeText: alternativeText ?? cfg.alternativeText,
+      customQuotes: customQuotes ?? cfg.customQuotes,
+      quoteMode: quoteMode ?? cfg.quoteMode,
+      favContacts: favContacts ?? cfg.favContacts,
+      hobbies: hobbies ?? cfg.hobbies,
       accentColor: accentColor ?? cfg.accentColor,
       pauseBackground: pauseBackground ?? cfg.pauseBackground,
       themeMode: themeMode ?? cfg.themeMode,
@@ -85,6 +94,10 @@ class FakePlatform implements PausePlatformService {
     String? pauseStyle,
     List<String>? pauseStyles,
     String? alternativeText,
+    List<String>? customQuotes,
+    String? quoteMode,
+    List<FavContact>? favContacts,
+    List<Hobby>? hobbies,
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
@@ -106,6 +119,10 @@ class FakePlatform implements PausePlatformService {
       graceSeconds: graceSeconds,
       styles: pauseStyles ?? (pauseStyle != null ? [pauseStyle] : null),
       alternativeText: alternativeText,
+      customQuotes: customQuotes,
+      quoteMode: quoteMode,
+      favContacts: favContacts,
+      hobbies: hobbies,
       accentColor: accentColor,
       pauseBackground: pauseBackground,
       themeMode: themeMode,
@@ -122,6 +139,18 @@ class FakePlatform implements PausePlatformService {
       showStats: showStats,
     );
     return cfg;
+  }
+
+  /// What the fake contact picker returns next (null = the user cancelled).
+  FavContact? nextPick;
+  @override
+  Future<FavContact?> pickContact() async => nextPick;
+
+  String? lastHobbyImageSource;
+  @override
+  Future<String?> saveHobbyImage(String path) async {
+    lastHobbyImageSource = path;
+    return '/files/hobby_1.jpg';
   }
 
   String? lastImagePath;
@@ -145,6 +174,10 @@ class FakePlatform implements PausePlatformService {
       pauseStyle: cfg.pauseStyle,
       pauseStyles: cfg.pauseStyles,
       alternativeText: cfg.alternativeText,
+      customQuotes: cfg.customQuotes,
+      quoteMode: cfg.quoteMode,
+      favContacts: cfg.favContacts,
+      hobbies: cfg.hobbies,
       accentColor: cfg.accentColor,
       pauseBackground: wasImage ? 'black' : cfg.pauseBackground,
       themeMode: cfg.themeMode,
@@ -379,7 +412,7 @@ void main() {
     await openTab(t, 'tab_styles');
     await t.tap(find.byKey(const Key('styleModeToggle')));
     await t.pumpAndSettle();
-    expect(fake.cfg.pauseStyles.length, 10);
+    expect(fake.cfg.pauseStyles.length, styleCatalog.length);
     expect(find.text('Just one'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('styleModeToggle')));

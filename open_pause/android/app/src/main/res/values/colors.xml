@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the app's own black background so the hand-over from splash to app is invisible. -->
+    <color name="splash_background">#FF000000</color>
+</resources>

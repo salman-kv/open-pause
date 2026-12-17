@@ -54,6 +54,7 @@ class PausePlatformPlugin(
                     val apps = loadInstalledApps()
                     main.post { result.success(apps) }
                 }
+                "pickContact" -> pickContact(result)
                 "getConfig" -> result.success(configMap())
                 "saveConfig" -> {
                     @Suppress("UNCHECKED_CAST")
@@ -78,10 +79,38 @@ class PausePlatformPlugin(
                     call.argument<Boolean>("haptics")?.let { config.haptics = it }
                     call.argument<Boolean>("reduceMotion")?.let { config.reduceMotion = it }
                     call.argument<String>("alternativeText")?.let { config.alternativeText = it }
+                    @Suppress("UNCHECKED_CAST")
+                    (call.argument<List<String>>("customQuotes"))?.let { config.customQuotes = it }
+                    call.argument<String>("quoteMode")?.let { config.quoteMode = it }
+                    @Suppress("UNCHECKED_CAST")
+                    (call.argument<List<Map<String, String>>>("favContacts"))?.let { list ->
+                        config.favContacts = list.mapNotNull {
+                            val n = it["name"]; val p = it["number"]
+                            if (n.isNullOrBlank() || p.isNullOrBlank()) null else n to p
+                        }
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    (call.argument<List<Map<String, String?>>>("hobbies"))?.let { list ->
+                        config.hobbies = list.map { Hobby(it["name"].orEmpty(), it["image"].orEmpty()) }
+                        sweepHobbyPhotos()
+                    }
+
                     ProtectionService.controller?.refreshBackground()
                     result.success(configMap())
                 }
+                "saveHobbyImage" -> {
+                    // A hobby's own picture: keep a private copy; it is deleted when no hobby uses it.
+                    val src = java.io.File(call.argument<String>("path") ?: "")
+                    if (!src.isFile) {
+                        result.error("bad_path", "Picture not found", null)
+                    } else {
+                        val dst = java.io.File(context.filesDir, "hobby_${System.currentTimeMillis()}.jpg")
+                        src.copyTo(dst, overwrite = true)
+                        result.success(dst.absolutePath)
+                    }
+                }
                 "setBackgroundImage" -> {
+
                     // Flutter hands over the picked (already downscaled) picture; keep our own copy
                     // under a new name so caches never show a stale picture.
                     val src = java.io.File(call.argument<String>("path") ?: "")
@@ -130,6 +159,57 @@ class PausePlatformPlugin(
         }
     }
 
+
+    // ------------------------------------------------------------------ contact picker
+
+    private var pendingPick: MethodChannel.Result? = null
+
+    /**
+     * Opens the system contact picker. Picking a row hands this app read access to just that one
+     * entry, so no READ_CONTACTS permission is needed and the rest of the address book stays private.
+     */
+    private fun pickContact(result: MethodChannel.Result) {
+        val a = activityProvider()
+        if (a == null) { result.error("no_activity", "Open the app first", null); return }
+        if (pendingPick != null) { result.error("busy", "A contact is already being picked", null); return }
+        pendingPick = result
+        try {
+            a.startActivityForResult(
+                Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
+                REQ_PICK_CONTACT,
+            )
+        } catch (t: Throwable) {
+            pendingPick = null
+            result.error("no_picker", "No contact picker found", null)
+        }
+    }
+
+    /** Called by [MainActivity]. Returns true if the result was ours. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQ_PICK_CONTACT) return false
+        val cb = pendingPick ?: return true
+        pendingPick = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) { cb.success(null); return true }
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    cb.success(mapOf("name" to (c.getString(0) ?: ""), "number" to (c.getString(1) ?: "")))
+                    return true
+                }
+            }
+            cb.success(null)
+        } catch (t: Throwable) { cb.error("read_failed", t.message, null) }
+        return true
+    }
+
     private fun configMap() = mapOf(
         "monitored" to config.monitoredPackages.toList(),
         "pauseSeconds" to config.pauseSeconds,
@@ -152,6 +232,10 @@ class PausePlatformPlugin(
         "haptics" to config.haptics,
         "reduceMotion" to config.reduceMotion,
         "alternativeText" to config.alternativeText,
+        "customQuotes" to config.customQuotes,
+        "quoteMode" to config.quoteMode,
+        "favContacts" to config.favContacts.map { mapOf("name" to it.first, "number" to it.second) },
+        "hobbies" to config.hobbies.map { mapOf("name" to it.name, "image" to it.image) },
         "protectionEnabled" to config.protectionEnabled,
     )
 
@@ -186,5 +270,16 @@ class PausePlatformPlugin(
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
-    companion object { const val CHANNEL = "openpause/platform" }
+    /** Deletes hobby photos no hobby refers to any more, so removed or replaced pictures do not pile up. */
+    private fun sweepHobbyPhotos() {
+        val used = config.hobbies.map { it.image }.toSet()
+        context.filesDir.listFiles { f -> f.name.startsWith("hobby_") && f.name.endsWith(".jpg") }
+            ?.filter { it.absolutePath !in used }?.forEach { it.delete() }
+    }
+
+    companion object {
+
+        const val CHANNEL = "openpause/platform"
+        private const val REQ_PICK_CONTACT = 4711
+    }
 }

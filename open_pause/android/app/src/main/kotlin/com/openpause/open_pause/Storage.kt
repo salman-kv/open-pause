@@ -21,6 +21,73 @@ class ConfigStore(context: Context) {
             ?: DEFAULT_ALTERNATIVE
         set(value) = prefs.edit().putString("alternativeText", value.trim().take(140)).apply()
 
+    /** The user's own quotes for the "quote" style (newest first), at most [MAX_QUOTES]. */
+    var customQuotes: List<String>
+        get() = readList("customQuotes")
+        set(value) = writeList("customQuotes",
+            value.map { it.trim().take(MAX_QUOTE_LEN) }.filter { it.isNotEmpty() }.distinct().take(MAX_QUOTES))
+
+    /** "mix": own quotes plus the built-in ones. "mine": only the user's own (if there are any). */
+    var quoteMode: String
+        get() = prefs.getString("quoteMode", "mix")?.takeIf { it == "mix" || it == "mine" } ?: "mix"
+        set(value) = prefs.edit().putString("quoteMode", if (value == "mine") "mine" else "mix").apply()
+
+    /**
+     * People the "call" style offers, as (name, phone number), at most [MAX_CONTACTS]. They are
+     * picked with the system contact picker, so the app never gets permission to read all contacts.
+     */
+    var favContacts: List<Pair<String, String>>
+        get() = try {
+            val arr = org.json.JSONArray(prefs.getString("favContacts", "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull {
+                val o = arr.optJSONObject(it) ?: return@mapNotNull null
+                val n = o.optString("name").trim()
+                val p = o.optString("number").trim()
+                if (n.isEmpty() || p.isEmpty()) null else n to p
+            }
+        } catch (_: Throwable) { emptyList() }
+        set(value) {
+            val arr = org.json.JSONArray()
+            value.distinctBy { it.second.filter(Char::isDigit) }.take(MAX_CONTACTS).forEach {
+                arr.put(JSONObject().put("name", it.first.trim().take(60)).put("number", it.second.trim().take(32)))
+            }
+            prefs.edit().putString("favContacts", arr.toString()).apply()
+        }
+
+    /**
+     * Things the user would rather do ("Drawing", "Riding"...), each with an optional photo kept in
+     * the app's files folder, at most [MAX_HOBBIES]. Older versions stored plain names; both load.
+     */
+    var hobbies: List<Hobby>
+        get() = try {
+            val arr = org.json.JSONArray(prefs.getString("hobbies", "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                when (val o = arr.opt(i)) {
+                    is JSONObject -> Hobby(o.optString("name"), o.optString("image"))
+                    is String -> Hobby(o, "")
+                    else -> null
+                }
+            }.filter { it.name.isNotBlank() }
+        } catch (_: Throwable) { emptyList() }
+        set(value) {
+            val arr = org.json.JSONArray()
+            value.map { Hobby(it.name.trim().take(MAX_HOBBY_LEN), it.image) }
+                .filter { it.name.isNotEmpty() }
+                .distinctBy { it.name.lowercase() }.take(MAX_HOBBIES)
+                .forEach { arr.put(JSONObject().put("name", it.name).put("image", it.image)) }
+            prefs.edit().putString("hobbies", arr.toString()).apply()
+        }
+
+    private fun readList(key: String): List<String> = try {
+        val arr = org.json.JSONArray(prefs.getString(key, "[]") ?: "[]")
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    } catch (_: Throwable) { emptyList() }
+
+    private fun writeList(key: String, v: List<String>) {
+        val arr = org.json.JSONArray(); v.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
     /** One of [PauseStyles.all]; "breathing" is the default. */
     var pauseStyle: String
         get() = prefs.getString("pauseStyle", "breathing")?.takeIf { it in PauseStyles.all } ?: "breathing"
@@ -45,7 +112,11 @@ class ConfigStore(context: Context) {
 
     /** The style for the next pause: random among [pauseStyles], avoiding an immediate repeat. */
     fun pickStyle(): String {
-        val all = pauseStyles
+        // "call" and "hobby" need the user to have set something up; skip them until then.
+        val usable = pauseStyles.filter {
+            (it != "call" || favContacts.isNotEmpty()) && (it != "hobby" || hobbies.isNotEmpty())
+        }
+        val all = usable.ifEmpty { listOf("breathing") }
         if (all.size == 1) return all.first()
         val choices = all.filter { it != lastPicked }.ifEmpty { all }
         return choices.random().also { lastPicked = it }
@@ -186,11 +257,17 @@ class PauseColors(val bg: Int, val bgTop: Int, val accent: Int, val back: Int)
 
 enum class PauseEventType { SHOWN, CONTINUED, WENT_BACK, DISMISSED }
 
+const val MAX_QUOTES = 60
+const val MAX_QUOTE_LEN = 200
+const val MAX_CONTACTS = 6
+const val MAX_HOBBIES = 12
+const val MAX_HOBBY_LEN = 40
+
 object PauseStyles {
     /** Must match the modules registered in [PauseModules]. */
     val all = setOf(
         "breathing", "quiet", "intent", "box", "timecheck", "hold", "quote", "alternative",
-        "lookaway", "challenge",
+        "lookaway", "challenge", "call", "hobby",
     )
 }
 
@@ -262,3 +339,6 @@ class EventStore(context: Context) {
     @Synchronized
     fun clear() { file.delete() }
 }
+
+/** One thing the user would rather do; [image] is the absolute path of their photo, or empty. */
+data class Hobby(val name: String, val image: String = "")

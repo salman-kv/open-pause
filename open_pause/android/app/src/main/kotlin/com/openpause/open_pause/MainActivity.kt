@@ -25,6 +25,11 @@ class MainActivity : FlutterActivity() {
         ) { this }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (plugin?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onStart() {
         super.onStart()
         handler.removeCallbacks(closeWhenIdle)

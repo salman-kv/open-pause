@@ -122,6 +122,15 @@ class PauseEnv(
     val totalSeconds: Int,
     /** Call when [PauseModule.canContinue] may have changed. */
     val changed: () -> Unit,
+    /** The user's saved people (name, number), own quotes and hobbies; see [ConfigStore]. */
+    val contacts: List<Pair<String, String>> = emptyList(),
+    val hobbies: List<Hobby> = emptyList(),
+    val ownQuotes: List<String> = emptyList(),
+    val onlyOwnQuotes: Boolean = false,
+    /** Open the phone dialer on [number] (the user still presses the call button) and leave the app. */
+    val dial: (name: String, number: String) -> Unit = { _, _ -> },
+    /** Close the pause and go Home, recording [reason] with the event. */
+    val leave: (reason: String) -> Unit = {},
 )
 
 /**
@@ -155,7 +164,7 @@ object PauseModules {
     fun create(ui: Ui): Map<String, PauseModule> = listOf(
         BreathingModule(ui), QuietModule(ui), IntentModule(ui), BoxBreathingModule(ui),
         TimeCheckModule(ui), HoldModule(ui), QuoteModule(ui), AlternativeModule(ui),
-        LookAwayModule(ui), ChallengeModule(ui),
+        LookAwayModule(ui), ChallengeModule(ui), CallModule(ui), HobbyModule(ui),
     ).associateBy { it.id }
 }
 
@@ -544,10 +553,11 @@ class QuoteModule(private val ui: Ui) : PauseModule {
     override fun title(env: PauseEnv) = "A thought"
     override fun view(): View = root
     override fun onShow(env: PauseEnv) {
-        var i = quotes.indices.random()
-        if (quotes.size > 1 && i == last) i = (i + 1) % quotes.size
+        val pool = if (env.onlyOwnQuotes && env.ownQuotes.isNotEmpty()) env.ownQuotes else env.ownQuotes + quotes
+        var i = pool.indices.random()
+        if (pool.size > 1 && i == last) i = (i + 1) % pool.size
         last = i
-        q.text = quotes[i]
+        q.text = pool[i]
         mark.setTextColor(alphaOf(lighten(ui.accent, 0.2f), 0.55f))
         line.background = GradientDrawable().apply { cornerRadius = ui.dp(2).toFloat(); setColor(lighten(ui.accent, 0.4f)) }
         ui.enter(mark, 0, 8, 400)
@@ -585,6 +595,134 @@ class AlternativeModule(private val ui: Ui) : PauseModule {
         else { line.scaleX = 0f; line.animate().scaleX(1f).setStartDelay(460).setDuration(500).start() }
     }
 }
+
+/** A short list of tappable rows: a round badge, a name and a small action word. */
+class ActionRows(private val ui: Ui) : LinearLayout(ui.ctx) {
+    class Row(
+        val badge: String, val title: String, val action: String,
+        val image: android.graphics.Bitmap? = null, val onTap: () -> Unit,
+    )
+
+    init { orientation = VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+
+    fun setRows(rows: List<Row>, accent: Int) {
+        removeAllViews()
+        rows.forEachIndexed { i, r ->
+            val badge = ui.text(if (r.badge.codePointCount(0, r.badge.length) > 1) 18f else 17f, darken(accent, 0.6f), bold = true).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(lighten(accent, 0.55f)) }
+            }
+            badge.text = r.badge
+            val badgeView: View = r.image?.let { bmp ->
+                android.widget.ImageView(ui.ctx).apply {
+                    setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    clipToOutline = true
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+                    }
+                }
+            } ?: badge
+            val name = ui.text(17f, Color.WHITE, bold = true).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            name.text = r.title
+            val action = ui.text(13f, lighten(accent, 0.35f), bold = true).apply { text = r.action }
+            val row = LinearLayout(ui.ctx).apply {
+                orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(ui.dp(12), ui.dp(10), ui.dp(16), ui.dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = ui.dp(22).toFloat(); setColor(Color.argb(26, 255, 255, 255))
+                    setStroke(ui.dp(1), alphaOf(accent, 0.35f))
+                }
+                isClickable = true
+                contentDescription = "${r.title}, ${r.action}"
+                setOnClickListener { ui.haptic(this, strong = true); r.onTap() }
+                addView(badgeView, LayoutParams(ui.dp(40), ui.dp(40)))
+                addView(name, LayoutParams(0, -2, 1f).apply { leftMargin = ui.dp(14); rightMargin = ui.dp(8) })
+                addView(action, LayoutParams(-2, -2))
+            }
+            addView(row, LayoutParams(-1, -2).apply { if (i > 0) topMargin = ui.dp(10) })
+        }
+    }
+}
+
+/** Offers the people the user saved; tapping one opens the phone dialer on their number. */
+class CallModule(private val ui: Ui) : PauseModule {
+    override val id = "call"
+    private val rows = ActionRows(ui)
+    override fun title(env: PauseEnv) = "Call someone"
+    override fun subtitle(env: PauseEnv) = "A real voice beats a scroll."
+    override fun view(): View = rows
+
+    override fun onShow(env: PauseEnv) {
+        val picks = env.contacts.shuffled().take(3)
+        rows.setRows(picks.map { (name, number) ->
+            val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            ActionRows.Row(initial, name, "Call") { env.dial(name, number) }
+        }, ui.accent)
+        ui.enter(rows, 0, 12, 420)
+    }
+}
+
+/** Suggests the things the user would rather be doing; tapping one closes the pause and leaves the app. */
+class HobbyModule(private val ui: Ui) : PauseModule {
+    override val id = "hobby"
+    private val rows = ActionRows(ui)
+    override fun title(env: PauseEnv) = "Do something you love"
+    override fun subtitle(env: PauseEnv) = "Instead of ${env.label}, how about\u2026"
+    override fun view(): View = rows
+
+    override fun onShow(env: PauseEnv) {
+        val picks = env.hobbies.shuffled().take(3)
+        rows.setRows(picks.map { h ->
+            ActionRows.Row(Hobbies.emoji(h.name), h.name, "Let\u2019s go", Hobbies.photo(h.image)) {
+                android.widget.Toast.makeText(ui.ctx, "Enjoy your ${h.name}", android.widget.Toast.LENGTH_SHORT).show()
+                env.leave("hobby:${h.name}")
+            }
+        }, ui.accent)
+        ui.enter(rows, 0, 12, 420)
+    }
+}
+
+object Hobbies {
+    private val emojis = mapOf(
+        "driving" to "\uD83D\uDE97", "riding" to "\uD83C\uDFCD\uFE0F", "games" to "\uD83C\uDFAE",
+        "drawing" to "\uD83C\uDFA8", "reading" to "\uD83D\uDCD6", "walking" to "\uD83D\uDEB6",
+        "music" to "\uD83C\uDFB5", "cooking" to "\uD83C\uDF73", "workout" to "\uD83C\uDFCB\uFE0F",
+        "meditation" to "\uD83E\uDDD8", "photography" to "\uD83D\uDCF7", "writing" to "\u270D\uFE0F",
+        "stretching" to "\uD83E\uDD38", "journaling" to "\uD83D\uDCD3", "cycling" to "\uD83D\uDEB4",
+        "swimming" to "\uD83C\uDFCA", "running" to "\uD83C\uDFC3", "chess" to "\u265F\uFE0F",
+        "guitar" to "\uD83C\uDFB8", "singing" to "\uD83C\uDFA4", "baking" to "\uD83C\uDF6A",
+        "gardening" to "\uD83C\uDF31", "podcast" to "\uD83C\uDFA7", "learn a language" to "\uD83D\uDDE3\uFE0F",
+        "tidy up" to "\uD83E\uDDF9", "call a friend" to "\uD83D\uDCDE", "fresh air" to "\uD83C\uDF3F",
+        "dance" to "\uD83D\uDC83", "puzzle" to "\uD83E\uDDE9", "knitting" to "\uD83E\uDDF6",
+    )
+    fun emoji(name: String) = emojis[name.trim().lowercase()] ?: "\u2728"
+
+    /** The hobby's own photo as a small, upright bitmap; null when it has none or it can't be read. */
+    fun photo(path: String): android.graphics.Bitmap? {
+        if (path.isEmpty()) return null
+        return try {
+            if (!java.io.File(path).isFile) return null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 160 && bounds.outHeight / (sample * 2) >= 160) sample *= 2
+            val raw = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return null
+            val rot = when (android.media.ExifInterface(path).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rot == 0f) raw else android.graphics.Bitmap.createBitmap(
+                raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postRotate(rot) }, true)
+        } catch (_: Throwable) { null }
+    }
+}
+
 
 /** The 20-20-20 rest: rings drift outward like a long tunnel while the eyes rest on something far. */
 class LookAwayModule(private val ui: Ui) : PauseModule {

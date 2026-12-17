@@ -249,3 +249,9 @@ TEST_REPORT 63-68.
 ## 14. Speed and battery pass (2026-12-16)
 - The late pause is Android's UsageStats reporting floor (~200 ms after launch) plus our own poll/draw time, not Flutter. Fixes shipped: adaptive poll (100/200/400/800 ms), incremental event query, cached package lookups, activity launch after first frame, no entrance fade, poll loop stopped while the screen is off, Flutter UI auto-closes 45 s after backgrounding.
 - Still open: an optional Accessibility "fast mode" (event-driven, removes most of the remaining delay and all polling) needs the Accessibility permission, has Play-policy caveats and Android 17 Advanced Protection can revoke it, so it is not on by default. Real multi-hour battery measurement and Samsung battery-manager behaviour need a day of real-phone use.
+
+## 15. Hobbies with pictures, suggestions and a black splash (2026-12-16)
+- A hobby is now a name plus an optional picture (stored privately; deleted when the hobby or picture is removed). Quick picks, 18 suggested ideas and "Add your own" are on the Hobbies screen. Old plain-name saves still load.
+- Contacts come from the phone's own picker, so no contacts permission is held.
+- The splash is black with the lavender icon on every Android version.
+- iOS: none of the call, hobby-picture or quote-library features are wired in Swift yet; iOS returns no picker result and shows the same text-only fallbacks.

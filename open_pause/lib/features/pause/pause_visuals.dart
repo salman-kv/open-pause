@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -1208,13 +1209,26 @@ const _quotes = [
 ];
 
 class QuoteVisual extends StatefulWidget {
-  const QuoteVisual({super.key});
+  const QuoteVisual({
+    super.key,
+    this.ownQuotes = const [],
+    this.onlyOwn = false,
+    this.random,
+  });
+  final List<String> ownQuotes;
+  final bool onlyOwn;
+  final math.Random? random;
+
   @override
   State<QuoteVisual> createState() => _QuoteVisualState();
 }
 
 class _QuoteVisualState extends State<QuoteVisual> {
-  late final String _q = _quotes[math.Random().nextInt(_quotes.length)];
+  late final String _q = () {
+    final own = widget.ownQuotes;
+    final pool = widget.onlyOwn && own.isNotEmpty ? own : [...own, ..._quotes];
+    return pool[(widget.random ?? math.Random()).nextInt(pool.length)];
+  }();
 
   @override
   Widget build(BuildContext context) {
@@ -1619,4 +1633,138 @@ class BlobsVisual extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One tappable row: a round badge (initial or emoji), a name and a small action word.
+class ActionRowData {
+  const ActionRowData({
+    required this.badge,
+    required this.title,
+    required this.action,
+    required this.onTap,
+    this.image = '',
+  });
+  final String badge;
+
+  /// Path of the person's or hobby's own picture; the [badge] shows when empty or unreadable.
+  final String image;
+  final String title;
+  final String action;
+  final VoidCallback onTap;
+}
+
+/// A short list of [ActionRowData] rows, used by the Call and Hobby styles.
+class ActionRowsVisual extends StatelessWidget {
+  const ActionRowsVisual({
+    super.key,
+    required this.rows,
+    required this.emptyText,
+  });
+  final List<ActionRowData> rows;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PauseScope.of(context).palette.accent;
+    return SizedBox(
+      height: 260,
+      width: double.infinity,
+      child: rows.isEmpty
+          ? Center(
+              child: Text(
+                emptyText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xBFFFFFFF), fontSize: 16),
+              ),
+            )
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  Enter(
+                    delayMs: 60 * i,
+                    rise: 10,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+                      child: Material(
+                        color: const Color(0x1AFFFFFF),
+                        shape: StadiumBorder(
+                          side: BorderSide(color: _a(accent, 0.35)),
+                        ),
+                        child: InkWell(
+                          key: Key('actionRow_$i'),
+                          customBorder: const StadiumBorder(),
+                          onTap: () {
+                            _haptic(context);
+                            rows[i].onTap();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 18, 10),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: lighten(accent, 0.55),
+                                  ),
+                                  child: _badge(rows[i], accent),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    rows[i].title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  rows[i].action,
+                                  style: TextStyle(
+                                    color: lighten(accent, 0.35),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The round badge of an action row: the row's own picture when it has one, else its text.
+Widget _badge(ActionRowData r, Color accent) {
+  final text = Text(
+    r.badge,
+    style: TextStyle(
+      color: darken(accent, 0.6),
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+  if (r.image.isEmpty) return text;
+  return ClipOval(
+    child: Image.file(
+      File(r.image),
+      key: const Key('actionRowPhoto'),
+      width: 40,
+      height: 40,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => text,
+    ),
+  );
 }

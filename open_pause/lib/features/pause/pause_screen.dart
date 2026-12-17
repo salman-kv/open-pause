@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/platform/pause_platform_service.dart';
 import '../../core/theme/palette.dart';
+import '../styles/hobby_catalog.dart';
 import 'pause_visuals.dart';
 
 export 'pause_visuals.dart' show PauseOptions;
@@ -28,6 +29,7 @@ class PauseScreen extends StatefulWidget {
     this.palette = PausePalette.mindful,
     this.options = const PauseOptions(),
     this.random,
+    this.onLeave,
   });
 
   final PauseRequest request;
@@ -44,6 +46,10 @@ class PauseScreen extends StatefulWidget {
 
   /// Lets tests make the "challenge" sums predictable.
   final math.Random? random;
+
+  /// A person or hobby was chosen ('call' or 'hobby:Drawing'): the pause ends and the app is
+  /// left. Falls back to [onGoBack]. On iOS the dialer hand-over is not wired yet.
+  final void Function(String reason)? onLeave;
 
   @override
   State<PauseScreen> createState() => _PauseScreenState();
@@ -105,6 +111,8 @@ class _PauseScreenState extends State<PauseScreen> {
     'hold' => 'Hold to continue',
     'quote' => 'A thought',
     'alternative' => 'Maybe instead',
+    'call' => 'Call someone',
+    'hobby' => 'Do something you love',
     'lookaway' => 'Look away',
     'challenge' => 'Tiny challenge',
     _ => 'Take a moment',
@@ -119,8 +127,20 @@ class _PauseScreenState extends State<PauseScreen> {
     'lookaway' => 'Rest your eyes for 20 seconds.',
     'challenge' => 'A little thinking before you scroll.',
     'quote' || 'alternative' => '',
+    'call' => 'A real voice beats a scroll.',
+    'hobby' => 'Instead of ${widget.request.label}, how about\u2026',
     _ => 'Take a deep breath and relax.',
   };
+
+  late final List<FavContact> _contactPicks = _three(widget.request.contacts);
+  late final List<Hobby> _hobbyPicks = _three(widget.request.hobbies);
+
+  /// Up to three choices, shuffled once per pause so they do not jump around on rebuilds.
+  List<T> _three<T>(List<T> items) =>
+      ([...items]..shuffle(widget.random ?? math.Random())).take(3).toList();
+
+  void _leave(String reason) =>
+      (widget.onLeave ?? (_) => widget.onGoBack())(reason);
 
   Widget _visual() => switch (_style) {
     'box' => BoxVisual(remaining: _remaining, total: _total),
@@ -138,7 +158,38 @@ class _PauseScreenState extends State<PauseScreen> {
       done: _holdDone,
       onDone: () => setState(() => _holdDone = true),
     ),
-    'quote' => const QuoteVisual(),
+    'quote' => QuoteVisual(
+      ownQuotes: widget.request.ownQuotes,
+      onlyOwn: widget.request.onlyOwnQuotes,
+      random: widget.random,
+    ),
+    'call' => ActionRowsVisual(
+      key: const Key('callRows'),
+      emptyText: 'Add people to call in Open Pause.',
+      rows: [
+        for (final c in _contactPicks)
+          ActionRowData(
+            badge: c.name.trim().isEmpty ? '?' : c.name.trim()[0].toUpperCase(),
+            title: c.name,
+            action: 'Call',
+            onTap: () => _leave('call'),
+          ),
+      ],
+    ),
+    'hobby' => ActionRowsVisual(
+      key: const Key('hobbyRows'),
+      emptyText: 'Choose your hobbies in Open Pause.',
+      rows: [
+        for (final h in _hobbyPicks)
+          ActionRowData(
+            badge: hobbyEmoji(h.name),
+            title: h.name,
+            image: h.image,
+            action: 'Let\u2019s go',
+            onTap: () => _leave('hobby:${h.name}'),
+          ),
+      ],
+    ),
     'alternative' => AlternativeVisual(
       label: widget.request.label,
       text: widget.request.alternative,

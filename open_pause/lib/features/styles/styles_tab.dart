@@ -6,6 +6,7 @@ import '../../core/platform/pause_platform_service.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/palette.dart';
 import '../pause/pause_screen.dart';
+import 'setup_screens.dart';
 import 'style_catalog.dart';
 
 /// Choose one or more pause styles. With several selected, one is picked at random each time.
@@ -80,6 +81,52 @@ class StylesTab extends StatelessWidget {
                   );
                 },
               ),
+              if (selected.contains('quote')) ...[
+                const SizedBox(height: 16),
+                _SetupCard(
+                  key: const Key('setupQuotes'),
+                  icon: Icons.format_quote_rounded,
+                  title: 'My quotes',
+                  summary: cfg.customQuotes.isEmpty
+                      ? 'Add your own or generate some'
+                      : '${cfg.customQuotes.length} of your own'
+                            '${cfg.quoteMode == 'mine' ? ', only yours shown' : ', mixed with built-in'}',
+                  onTap: () =>
+                      _open(context, QuotesScreen(controller: controller)),
+                ),
+              ],
+              if (selected.contains('call')) ...[
+                const SizedBox(height: 16),
+                _SetupCard(
+                  key: const Key('setupContacts'),
+                  icon: Icons.call_rounded,
+                  title: 'People to call',
+                  summary: cfg.favContacts.isEmpty
+                      ? 'Add someone first, or this style is skipped'
+                      : cfg.favContacts.map((c) => c.name).take(3).join(', ') +
+                            (cfg.favContacts.length > 3
+                                ? ' +${cfg.favContacts.length - 3}'
+                                : ''),
+                  onTap: () =>
+                      _open(context, ContactsScreen(controller: controller)),
+                ),
+              ],
+              if (selected.contains('hobby')) ...[
+                const SizedBox(height: 16),
+                _SetupCard(
+                  key: const Key('setupHobbies'),
+                  icon: Icons.interests_rounded,
+                  title: 'Things I love doing',
+                  summary: cfg.hobbies.isEmpty
+                      ? 'Pick some, or this style is skipped'
+                      : cfg.hobbies.take(4).map((h) => h.name).join(', ') +
+                            (cfg.hobbies.length > 4
+                                ? ' +${cfg.hobbies.length - 4}'
+                                : ''),
+                  onTap: () =>
+                      _open(context, HobbiesScreen(controller: controller)),
+                ),
+              ],
               if (selected.contains('alternative')) ...[
                 const SizedBox(height: 16),
                 _SectionCard(
@@ -120,6 +167,10 @@ class StylesTab extends StatelessWidget {
     );
   }
 
+  void _open(BuildContext context, Widget screen) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => screen));
+
   void _preview(BuildContext context, PauseConfig cfg, String id) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -133,6 +184,10 @@ class StylesTab extends StatelessWidget {
             alternative: cfg.alternativeText,
             opensToday: 3,
             minutesToday: 18,
+            contacts: cfg.favContacts,
+            hobbies: cfg.hobbies,
+            ownQuotes: cfg.customQuotes,
+            onlyOwnQuotes: cfg.quoteMode == 'mine',
           ),
           palette: PausePalette.from(
             accent: cfg.accentColor,
@@ -471,4 +526,67 @@ class _AlternativeFieldState extends State<_AlternativeField> {
     decoration: const InputDecoration(labelText: 'What should I do instead?'),
     onChanged: _changed,
   );
+}
+
+/// A tappable card that opens the setup screen for a style (quotes, people, hobbies).
+class _SetupCard extends StatelessWidget {
+  const _SetupCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.summary,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String summary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: scheme.primaryContainer,
+                foregroundColor: scheme.onPrimaryContainer,
+                child: Icon(icon),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      summary,
+                      style: text.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

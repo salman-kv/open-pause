@@ -99,7 +99,7 @@ class ProtectionService : Service() {
                 events.record(pkg, PauseEventType.CONTINUED, reason)
                 graceUntil[pkg] = System.currentTimeMillis() + config.graceSeconds * 1000L
             },
-            onGoBack = { pkg -> events.record(pkg, PauseEventType.WENT_BACK) },
+            onGoBack = { pkg, reason -> events.record(pkg, PauseEventType.WENT_BACK, reason) },
         )
         controller = overlay
         observer = UsageObserver(this, ::isRealApp) { pkg, ts, detectedAt ->

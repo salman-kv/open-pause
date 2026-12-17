@@ -70,6 +70,18 @@ const styleCatalog = <StyleInfo>[
     Icons.calculate_outlined,
     'Solve a quick sum to continue.',
   ),
+  StyleInfo(
+    'call',
+    'Call someone',
+    Icons.call_rounded,
+    'Offers the people you love; tap one to call.',
+  ),
+  StyleInfo(
+    'hobby',
+    'Do something I love',
+    Icons.interests_rounded,
+    'Suggests your hobbies instead of the app.',
+  ),
 ];
 
 StyleInfo styleById(String id) => styleCatalog.firstWhere(

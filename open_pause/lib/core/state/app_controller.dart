@@ -19,6 +19,21 @@ Future<String?> pickPhotoFromGallery() async {
   return f?.path;
 }
 
+/// Gallery picker for a hobby's picture: a small one is plenty for a round badge.
+Future<String?> pickHobbyPhotoFromGallery() async {
+  final f = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 512,
+    maxHeight: 512,
+    imageQuality: 85,
+  );
+  return f?.path;
+}
+
+/// Limits, kept in step with MAX_CONTACTS and MAX_HOBBIES in Storage.kt.
+const maxFavContacts = 6;
+const maxHobbies = 12;
+
 /// Single source of truth for UI state. Talks only to [PausePlatformService].
 class AppController extends ChangeNotifier {
   /// [pollPendingPause] defaults to "only on iOS", where the Shortcuts App Intent queues pauses.
@@ -26,12 +41,17 @@ class AppController extends ChangeNotifier {
     this._platform, {
     bool? pollPendingPause,
     PhotoPicker? photoPicker,
+    PhotoPicker? hobbyPhotoPicker,
   }) : _pollPendingPause =
            pollPendingPause ?? defaultTargetPlatform == TargetPlatform.iOS,
-       photoPicker = photoPicker ?? pickPhotoFromGallery;
+       photoPicker = photoPicker ?? pickPhotoFromGallery,
+       hobbyPhotoPicker = hobbyPhotoPicker ?? pickHobbyPhotoFromGallery;
 
   final PausePlatformService _platform;
   final PhotoPicker photoPicker;
+
+  /// Smaller pictures for hobby badges.
+  final PhotoPicker hobbyPhotoPicker;
   final bool _pollPendingPause;
 
   /// iOS: a pause waiting to be shown full-screen over the app. Null otherwise.
@@ -139,6 +159,104 @@ class AppController extends ChangeNotifier {
   Future<void> setAlternativeText(String text) async {
     config = await _platform.saveConfig(alternativeText: text);
     notifyListeners();
+  }
+
+  // ---- quotes, people and hobbies (shown by the Quote, Call and Hobby styles) ----
+
+  Future<void> setCustomQuotes(List<String> quotes) async {
+    config = await _platform.saveConfig(customQuotes: quotes);
+    notifyListeners();
+  }
+
+  /// Adds one of the user's own quotes (newest first). Ignores blanks and duplicates.
+  Future<void> addQuote(String text) async {
+    final q = text.trim();
+    final now = [...?config?.customQuotes];
+    if (q.isEmpty || now.contains(q)) return;
+    await setCustomQuotes([q, ...now]);
+  }
+
+  Future<void> removeQuote(String text) async =>
+      setCustomQuotes([...?config?.customQuotes]..remove(text));
+
+  Future<void> setQuoteMode(String mode) async {
+    config = await _platform.saveConfig(quoteMode: mode);
+    notifyListeners();
+  }
+
+  /// Opens the system contact picker and saves the chosen person. Returns false if nothing
+  /// was added (cancelled, already saved, picker unsupported or the list is full).
+  Future<bool> addContactFromPicker() async {
+    final now = [...?config?.favContacts];
+    if (now.length >= maxFavContacts) return false;
+    final c = await _platform.pickContact();
+    if (c == null) return false;
+    if (now.any((o) => _sameNumber(o.number, c.number))) return false;
+    config = await _platform.saveConfig(favContacts: [...now, c]);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> removeContact(FavContact c) async {
+    config = await _platform.saveConfig(
+      favContacts: [...?config?.favContacts]..remove(c),
+    );
+    notifyListeners();
+  }
+
+  Future<void> setHobbies(List<Hobby> hobbies) async {
+    config = await _platform.saveConfig(hobbies: hobbies);
+    notifyListeners();
+  }
+
+  int _hobbyIndex(List<Hobby> l, String name) =>
+      l.indexWhere((h) => h.name.toLowerCase() == name.trim().toLowerCase());
+
+  /// Switches a ready-made hobby on or off (a hobby with a photo of its own goes with it).
+  Future<void> toggleHobby(String name) async {
+    final now = [...?config?.hobbies];
+    final i = _hobbyIndex(now, name);
+    if (i >= 0) {
+      now.removeAt(i);
+    } else if (now.length < maxHobbies) {
+      now.add(Hobby(name.trim()));
+    }
+    await setHobbies(now);
+  }
+
+  /// Adds a hobby; false when it is blank, already there, or the list is full.
+  Future<bool> addHobby(String name, {String image = ''}) async {
+    final n = name.trim();
+    final now = [...?config?.hobbies];
+    if (n.isEmpty || now.length >= maxHobbies || _hobbyIndex(now, n) >= 0) {
+      return false;
+    }
+    await setHobbies([...now, Hobby(n, image)]);
+    return true;
+  }
+
+  /// Renames a hobby and/or changes its picture ([image] '' removes it). False if the new name
+  /// is blank or already used by another hobby.
+  Future<bool> editHobby(Hobby old, {String? name, String? image}) async {
+    final now = [...?config?.hobbies];
+    final i = now.indexOf(old);
+    if (i < 0) return false;
+    final n = (name ?? old.name).trim();
+    final clash = _hobbyIndex(now, n);
+    if (n.isEmpty || (clash >= 0 && clash != i)) return false;
+    now[i] = Hobby(n, image ?? old.image);
+    await setHobbies(now);
+    return true;
+  }
+
+  Future<void> removeHobby(Hobby h) async =>
+      setHobbies([...?config?.hobbies]..remove(h));
+
+  /// Lets the user pick a picture for a hobby and stores a private copy; null if they backed out.
+  Future<String?> pickHobbyImage() async {
+    final path = await hobbyPhotoPicker();
+    if (path == null) return null;
+    return _platform.saveHobbyImage(path);
   }
 
   Future<void> setPauseStyle(String style) async {
@@ -290,4 +408,17 @@ class PermissionsActions {
   Future<void> overlay() => _p.openOverlaySettings();
   Future<void> battery() => _p.openBatterySettings();
   Future<void> notifications() => _p.requestNotifications();
+}
+
+/// The same phone number written two ways ("+971 50 123 4567" and "050 123 4567") is one person:
+/// compare digits, ignoring leading zeros, letting one be the tail of the other (7+ digits).
+bool _sameNumber(String a, String b) {
+  String digits(String s) =>
+      s.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+  final x = digits(a), y = digits(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  if (x == y) return true;
+  final short = x.length < y.length ? x : y;
+  final long = x.length < y.length ? y : x;
+  return short.length >= 7 && long.endsWith(short);
 }

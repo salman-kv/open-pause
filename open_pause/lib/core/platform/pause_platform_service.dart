@@ -42,6 +42,25 @@ class InstalledApp {
   final Uint8List icon;
 }
 
+/// A person the "call" style offers: picked with the system contact picker, stored on the device.
+class FavContact {
+  const FavContact(this.name, this.number);
+  final String name;
+  final String number;
+
+  factory FavContact.fromMap(Map<dynamic, dynamic> m) =>
+      FavContact((m['name'] as String?) ?? '', (m['number'] as String?) ?? '');
+
+  Map<String, String> toMap() => {'name': name, 'number': number};
+
+  @override
+  bool operator ==(Object other) =>
+      other is FavContact && other.name == name && other.number == number;
+
+  @override
+  int get hashCode => Object.hash(name, number);
+}
+
 class PauseConfig {
   const PauseConfig({
     required this.monitored,
@@ -51,6 +70,10 @@ class PauseConfig {
     this.pauseStyle = 'breathing',
     this.alternativeText = '',
     this.screenTimeSelected = 0,
+    this.customQuotes = const [],
+    this.quoteMode = 'mix',
+    this.favContacts = const [],
+    this.hobbies = const [],
     this.pauseStyles = const ['breathing'],
     this.accentColor = 0xFFCFCBF2,
     this.pauseBackground = 'black',
@@ -130,6 +153,18 @@ class PauseConfig {
   /// The user's own "do this instead" line, shown by the 'alternative' style.
   final String alternativeText;
 
+  /// The user's own quotes, newest first.
+  final List<String> customQuotes;
+
+  /// 'mix' (own plus built-in quotes) or 'mine' (only the user's own).
+  final String quoteMode;
+
+  /// People offered by the 'call' style.
+  final List<FavContact> favContacts;
+
+  /// Things the user would rather do, offered by the 'hobby' style.
+  final List<Hobby> hobbies;
+
   factory PauseConfig.fromMap(Map<dynamic, dynamic> m) => PauseConfig(
     monitored: ((m['monitored'] as List?) ?? const []).cast<String>().toSet(),
     pauseSeconds: (m['pauseSeconds'] as int?) ?? 10,
@@ -137,6 +172,15 @@ class PauseConfig {
     protectionEnabled: m['protectionEnabled'] == true,
     pauseStyle: (m['pauseStyle'] as String?) ?? 'breathing',
     alternativeText: (m['alternativeText'] as String?) ?? '',
+    customQuotes: ((m['customQuotes'] as List?) ?? const []).cast<String>(),
+    quoteMode: (m['quoteMode'] as String?) == 'mine' ? 'mine' : 'mix',
+    favContacts: [
+      for (final c in (m['favContacts'] as List?) ?? const [])
+        FavContact.fromMap(c as Map<dynamic, dynamic>),
+    ],
+    hobbies: [
+      for (final h in (m['hobbies'] as List?) ?? const []) Hobby.fromAny(h),
+    ],
     screenTimeSelected: (m['screenTimeSelected'] as int?) ?? 0,
     pauseStyles: (() {
       final l = ((m['pauseStyles'] as List?) ?? const []).cast<String>();
@@ -171,6 +215,10 @@ class PauseRequest {
     this.alternative = '',
     this.opensToday = 1,
     this.minutesToday,
+    this.contacts = const [],
+    this.hobbies = const [],
+    this.ownQuotes = const [],
+    this.onlyOwnQuotes = false,
   });
 
   /// Identifies the app (iOS: the Shortcuts app key, e.g. "instagram").
@@ -183,6 +231,12 @@ class PauseRequest {
 
   /// Minutes this app was in the foreground today; null where the platform cannot say (iOS).
   final int? minutesToday;
+
+  /// Data for the 'call', 'hobby' and 'quote' styles (empty where the platform does not pass it).
+  final List<FavContact> contacts;
+  final List<Hobby> hobbies;
+  final List<String> ownQuotes;
+  final bool onlyOwnQuotes;
 
   factory PauseRequest.fromMap(Map<dynamic, dynamic> m) => PauseRequest(
     pkg: (m['pkg'] as String?) ?? '',
@@ -229,6 +283,10 @@ abstract class PausePlatformService {
     String? pauseStyle,
     List<String>? pauseStyles,
     String? alternativeText,
+    List<String>? customQuotes,
+    String? quoteMode,
+    List<FavContact>? favContacts,
+    List<Hobby>? hobbies,
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
@@ -244,6 +302,14 @@ abstract class PausePlatformService {
     int? imageY,
     bool? showStats,
   });
+
+  /// Opens the system contact picker and returns the chosen person, or null if cancelled or
+  /// unsupported (iOS for now).
+  Future<FavContact?> pickContact();
+
+  /// Keeps a private copy of a picked hobby picture and returns where it is stored (null if the
+  /// platform can't). The copy is deleted once no hobby uses it.
+  Future<String?> saveHobbyImage(String path);
 
   /// Keeps a copy of the picked picture and uses it as the pause background.
   Future<PauseConfig> setBackgroundImage(String path);
@@ -322,6 +388,10 @@ class MethodChannelPauseService implements PausePlatformService {
     String? pauseStyle,
     List<String>? pauseStyles,
     String? alternativeText,
+    List<String>? customQuotes,
+    String? quoteMode,
+    List<FavContact>? favContacts,
+    List<Hobby>? hobbies,
     int? accentColor,
     String? pauseBackground,
     String? themeMode,
@@ -344,6 +414,10 @@ class MethodChannelPauseService implements PausePlatformService {
       'pauseStyle': ?pauseStyle,
       'pauseStyles': ?pauseStyles,
       'alternativeText': ?alternativeText,
+      'customQuotes': ?customQuotes,
+      'quoteMode': ?quoteMode,
+      'favContacts': ?favContacts?.map((c) => c.toMap()).toList(),
+      'hobbies': ?hobbies?.map((h) => h.toMap()).toList(),
       'accentColor': ?accentColor,
       'pauseBackground': ?pauseBackground,
       'themeMode': ?themeMode,
@@ -360,6 +434,27 @@ class MethodChannelPauseService implements PausePlatformService {
       'showStats': ?showStats,
     });
     return PauseConfig.fromMap(res ?? {});
+  }
+
+  @override
+  Future<FavContact?> pickContact() async {
+    try {
+      final m = await _ch.invokeMapMethod<dynamic, dynamic>('pickContact');
+      if (m == null) return null;
+      final c = FavContact.fromMap(m);
+      return c.name.isEmpty || c.number.isEmpty ? null : c;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> saveHobbyImage(String path) async {
+    try {
+      return await _ch.invokeMethod<String>('saveHobbyImage', {'path': path});
+    } on MissingPluginException {
+      return null;
+    }
   }
 
   @override
@@ -429,4 +524,30 @@ class MethodChannelPauseService implements PausePlatformService {
       return null;
     }
   }
+}
+
+/// One thing the user would rather do than scroll: a name and, optionally, their own picture
+/// ([image] is where the app stored it, empty when there is none).
+class Hobby {
+  const Hobby(this.name, [this.image = '']);
+
+  final String name;
+  final String image;
+
+  /// Reads the new `{name, image}` form, or a plain name saved by an older version.
+  factory Hobby.fromAny(Object? o) => o is Map
+      ? Hobby((o['name'] as String?) ?? '', (o['image'] as String?) ?? '')
+      : Hobby(o?.toString() ?? '');
+
+  Map<String, String> toMap() => {'name': name, 'image': image};
+
+  Hobby copyWith({String? name, String? image}) =>
+      Hobby(name ?? this.name, image ?? this.image);
+
+  @override
+  bool operator ==(Object other) =>
+      other is Hobby && other.name == name && other.image == image;
+
+  @override
+  int get hashCode => Object.hash(name, image);
 }
