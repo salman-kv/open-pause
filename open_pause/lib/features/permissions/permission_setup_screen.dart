@@ -180,11 +180,11 @@ class _PermissionSetupScreenState extends State<PermissionSetupScreen> {
                           never:
                               'Open Pause is built to use very little battery.',
                           steps: const [
-                            'Tap "Allow" below.',
-                            'Choose Open Pause and set it to "Unrestricted" '
+                            'Tap "Open battery settings" below.',
+                            'Find Open Pause in the list and set it to "Unrestricted" '
                                 '(on some phones: "Don\'t optimise" or "No restrictions").',
                           ],
-                          buttonLabel: 'Allow unrestricted battery',
+                          buttonLabel: 'Open battery settings',
                           onGrant: () => _grant('battery', a.battery),
                         ),
                         _SetupCard(
@@ -538,6 +538,12 @@ Future<void> showBatteryDialog(BuildContext context, AppController c) {
                 'Open Pause is built to use very little battery.',
                 style: text.bodySmall,
               ),
+              const SizedBox(height: 12),
+              Text(
+                'Next, find Open Pause in the list and choose "Unrestricted" '
+                '(or "Don\'t optimise").',
+                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
             ],
           ),
         ),
@@ -553,7 +559,7 @@ Future<void> showBatteryDialog(BuildContext context, AppController c) {
               Navigator.of(ctx).pop();
               await c.actions.battery();
             },
-            child: const Text('Allow unrestricted battery'),
+            child: const Text('Open battery settings'),
           ),
         ],
       );

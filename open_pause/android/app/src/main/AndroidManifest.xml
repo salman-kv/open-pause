@@ -9,9 +9,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Lets us show the system's one-tap "always run in the background?" prompt for this app
-         instead of sending the user to the general battery list. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Restart protection after reboot if the user had it on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

@@ -41,22 +41,17 @@ object Permissions {
     )
 
     /**
-     * Shows the system's own "Let Open Pause always run in the background?" prompt for this app
-     * (needs REQUEST_IGNORE_BATTERY_OPTIMIZATIONS in the manifest). If it is already allowed, or the
-     * prompt cannot open, falls back to the general battery-optimisation list.
+     * Opens the system's battery-optimisation list, where the user picks Open Pause and sets it to
+     * unrestricted. This deliberately does NOT use the one-tap ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+     * prompt: that needs the REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission, which Google Play
+     * only allows for apps that cannot work at all without it and often rejects otherwise.
+     * Falls back to this app's own App info page if the list cannot open.
      */
-    fun openBattery(c: Context) {
-        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        if (ignoringBatteryOptimizations(c)) {
-            openWithFallback(c, list, Intent(Settings.ACTION_SETTINGS))
-            return
-        }
-        openWithFallback(
-            c,
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}")),
-            list,
-        )
-    }
+    fun openBattery(c: Context) = openWithFallback(
+        c,
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")),
+    )
 
     /** This app's own App info page: where "Allow restricted settings" lives for sideloaded installs. */
     fun openAppInfo(c: Context) = openWithFallback(
