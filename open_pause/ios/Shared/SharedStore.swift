@@ -17,7 +17,7 @@ import ManagedSettings
 
 enum OpenPauseGroup {
     /// Must match the App Group capability on all four targets.
-    static let id = "group.com.openpause.openPause"
+    static let id = "group.com.openpause.app"
 }
 
 enum PauseStyles {

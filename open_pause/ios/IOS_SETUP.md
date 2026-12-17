@@ -46,11 +46,11 @@ only, needs the Family Controls entitlement). See `PLAN.md` section 10.
 3. **Target Membership** for `Shared/SharedStore.swift`: tick Runner and all three extensions.
    `OpenPauseIntent.swift` and `OpenPauseChannel.swift`: Runner only.
 4. **Capabilities** on Runner and each extension:
-   - App Groups: `group.com.openpause.openPause` (change both here and in
+   - App Groups: `group.com.openpause.app` (change both here and in
      `OpenPauseGroup.id` in `SharedStore.swift` if you use another id).
    - Family Controls.
    Set the matching `.entitlements` file under Build Settings > Code Signing Entitlements.
-5. Bundle ids: Runner `com.openpause.openPause`; extensions `com.openpause.openPause.<TargetName>`.
+5. Bundle ids: Runner `com.openpause.app`; extensions `com.openpause.app.<TargetName>`.
 6. Deployment target: iOS 16 or later (FamilyControls individual authorization); the Shortcuts
    intent is marked `@available(iOS 26.0, *)`.
 7. Run on the iPhone: `flutter run -d <iPhone>`.

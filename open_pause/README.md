@@ -22,4 +22,4 @@ Logs: `adb logcat -s OpenPause:I` prints a `LATENCY` line each time the pause is
 - `lib/core/platform/` — `PausePlatformService` contract + MethodChannel implementation (`openpause/platform`)
 - `lib/core/state/` — `AppController`
 - `lib/features/` — home, permissions, apps
-- `android/app/src/main/kotlin/com/openpause/open_pause/` — `ProtectionService`, `UsageObserver`, `OverlayController`, storage, permissions, plugin
+- `android/app/src/main/kotlin/com/openpause/app/` — `ProtectionService`, `UsageObserver`, `OverlayController`, storage, permissions, plugin

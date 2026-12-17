@@ -1,4 +1,4 @@
-package com.openpause.open_pause
+package com.openpause.app
 
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager

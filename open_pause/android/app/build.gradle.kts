@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.openpause.open_pause"
+    namespace = "com.openpause.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.openpause.open_pause"
+        applicationId = "com.openpause.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 29 // ACTIVITY_RESUMED usage events and AppOps checks need API 29+

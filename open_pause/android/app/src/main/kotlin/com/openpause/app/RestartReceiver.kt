@@ -1,4 +1,4 @@
-package com.openpause.open_pause
+package com.openpause.app
 
 import android.content.BroadcastReceiver
 import android.content.Context

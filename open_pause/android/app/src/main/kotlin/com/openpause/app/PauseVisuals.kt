@@ -1,4 +1,4 @@
-package com.openpause.open_pause
+package com.openpause.app
 
 import android.graphics.Canvas
 import android.graphics.Color
